@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}Профиль | DeliverySystem{% endblock %}
+
+{% block content %}
+<div class="container py-4" style="max-width:900px">
+
+  <div class="d-flex align-items-center gap-3 mb-4">
+    <div style="width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#4f46e5);display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.4rem;font-weight:700;flex-shrink:0">
+      {{ current_user.full_name[:1] }}
+    </div>
+    <div>
+      <h4 class="fw-bold mb-0">{{ current_user.full_name }}</h4>
+      <small class="text-muted">Диспетчер · {{ current_user.username }}</small>
+    </div>
+  </div>
+
+  <ul class="nav nav-tabs mb-4" id="profile-tabs">
+    <li class="nav-item">
+      <button class="nav-link active" data-tab="personal">
+        <i class="bi bi-person me-1"></i>Личные данные
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-tab="warehouses">
+        <i class="bi bi-building me-1"></i>Склады
+      </button>
+    </li>
+  </ul>
+
+  <div id="tab-personal">
+    <div class="ds-card" style="max-width:480px">
+      <h5 class="fw-bold mb-3">Личные данные</h5>
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">Полное имя</label>
+        <input type="text" id="p-fullname" class="form-control" value="{{ current_user.full_name }}">
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">Телефон</label>
+        <input type="text" id="p-phone" class="form-control" placeholder="+7 (700) 000-00-00">
+      </div>
+      <hr>
+      <h6 class="fw-bold mb-3">Сменить пароль</h6>
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">Новый пароль</label>
+        <input type="password" id="p-password" class="form-control" placeholder="Минимум 6 символов">
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">Повтор пароля</label>
+        <input type="password" id="p-password2" class="form-control">
+      </div>
+      <button class="btn btn-primary" onclick="saveProfile()">
+        <i class="bi bi-check-lg me-1"></i>Сохранить
+      </button>
+    </div>
+  </div>
+
+  <div id="tab-warehouses" style="display:none">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="fw-bold mb-0">Склады</h5>
+      <button class="btn btn-primary btn-sm" onclick="openWarehouseModal()">
+        <i class="bi bi-plus-lg me-1"></i>Добавить склад
+      </button>
+    </div>
+    <div id="warehouses-list" class="row g-3 mb-4"></div>
+  </div>
+
+</div>
+
+<div class="modal fade" id="warehouse-modal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="wh-modal-title">
+          <i class="bi bi-building me-2 text-primary"></i>Склад
+        </h5>
+        <button class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="wh-id">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Название</label>
+            <input type="text" id="wh-name" class="form-control" placeholder="Главный склад">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Адрес</label>
+            <input type="text" id="wh-address" class="form-control" placeholder="г. Астана, ул. ...">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted">Нажмите на карте чтобы выбрать координаты</label>
+            <div id="wh-map" style="height:260px;border-radius:8px;overflow:hidden"></div>
+          </div>
+          <input type="hidden" id="wh-lat">
+          <input type="hidden" id="wh-lon">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+        <button class="btn btn-primary" onclick="saveWarehouse()">
+          <i class="bi bi-check-lg me-1"></i>Сохранить
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('#profile-tabs .nav-link').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('#profile-tabs .nav-link').forEach(function(b){ b.classList.remove('active'); });
+    this.classList.add('active');
+    var tab = this.dataset.tab;
+    ['personal','warehouses'].forEach(function(t){
+      document.getElementById('tab-'+t).style.display = t === tab ? '' : 'none';
+    });
+    if (tab === 'warehouses') loadWarehouses();
+  });
+});
+
+// ── Личные данные ─────────────────────────────────────────────
+async function loadMyProfile() {
+  var resp = await fetch('/api/auth/me');
+  if (!resp.ok) return;
+  var u = await resp.json();
+  if (u.phone) document.getElementById('p-phone').value = u.phone;
+}
+loadMyProfile();
+
+async function saveProfile() {
+  var fn  = document.getElementById('p-fullname').value.trim();
+  var ph  = document.getElementById('p-phone').value.trim();
+  var pw  = document.getElementById('p-password').value;
+  var pw2 = document.getElementById('p-password2').value;
+  if (!fn) { showToast('Введите имя', 'danger'); return; }
+  if (pw && pw !== pw2) { showToast('Пароли не совпадают', 'danger'); return; }
+  var body = { full_name: fn, phone: ph };
+  if (pw) body.password = pw;
+  var resp = await fetch('/api/auth/me', {
+    method: 'PUT', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body),
+  });
+  if (resp.ok) {
+    showToast('Профиль сохранён', 'success');
+    document.getElementById('p-password').value = '';
+    document.getElementById('p-password2').value = '';
+  } else {
+    var e = await resp.json().catch(function(){return{};});
+    showToast(e.detail || 'Ошибка', 'danger');
+  }
+}
+
+// ── Склады ────────────────────────────────────────────────────
+var warehouses = [];
+var whMap = null, whMarker = null;
+
+async function loadWarehouses() {
+  var resp = await fetch('/api/warehouses/');
+  warehouses = resp.ok ? await resp.json() : [];
+  var el = document.getElementById('warehouses-list');
+  if (!warehouses.length) {
+    el.innerHTML = '<div class="col-12 text-muted small">Складов нет.</div>';
+    return;
+  }
+  el.innerHTML = warehouses.map(function(w) {
+    return '<div class="col-md-6"><div class="ds-card h-100">'
+      + '<div class="d-flex justify-content-between align-items-start">'
+      + '<div><div class="fw-bold"><i class="bi bi-building me-1 text-primary"></i>'+w.name+'</div>'
+      + '<div class="small text-muted mt-1">'+w.address+'</div></div>'
+      + '<span class="badge '+(w.is_active!==false?'bg-success':'bg-secondary')+'">'
+      + (w.is_active!==false?'Активен':'Неактивен')+'</span></div>'
+      + '<div class="d-flex gap-2 mt-3">'
+      + '<button class="btn btn-sm btn-outline-primary flex-grow-1" onclick="openWarehouseModal('+JSON.stringify(w)+')">'
+      + '<i class="bi bi-pencil me-1"></i>Изменить</button>'
+      + '<button class="btn btn-sm btn-outline-danger" onclick="deleteWarehouse('+w.id+')">'
+      + '<i class="bi bi-trash3"></i></button>'
+      + '</div></div></div>';
+  }).join('');
+}
+
+function openWarehouseModal(w) {
+  document.getElementById('wh-id').value      = w ? w.id : '';
+  document.getElementById('wh-name').value    = w ? w.name : '';
+  document.getElementById('wh-address').value = w ? w.address : '';
+  document.getElementById('wh-lat').value     = w ? w.lat : '';
+  document.getElementById('wh-lon').value     = w ? w.lon : '';
+  document.getElementById('wh-modal-title').innerHTML =
+    '<i class="bi bi-building me-2 text-primary"></i>' + (w ? 'Редактировать склад' : 'Новый склад');
+  var modal = new bootstrap.Modal(document.getElementById('warehouse-modal'));
+  modal.show();
+  document.getElementById('warehouse-modal').addEventListener('shown.bs.modal', function() {
+    if (!whMap) {
+      whMap = L.map('wh-map').setView([51.18, 71.45], 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        {attribution:'© OpenStreetMap', maxZoom:19}).addTo(whMap);
+      whMap.on('click', function(e) {
+        var lat = e.latlng.lat, lon = e.latlng.lng;
+        document.getElementById('wh-lat').value = lat.toFixed(6);
+        document.getElementById('wh-lon').value = lon.toFixed(6);
+        if (whMarker) whMap.removeLayer(whMarker);
+        whMarker = L.marker([lat, lon]).addTo(whMap);
+        // Обратный геокодинг
+        fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat='+lat+'&lon='+lon+'&accept-language=ru')
+          .then(function(r){ return r.json(); })
+          .then(function(d) {
+            if (d && d.address) {
+              var a = d.address;
+              var parts = [a.road, a.house_number, a.city || a.town].filter(Boolean);
+              if (parts.length) document.getElementById('wh-address').value = parts.join(', ');
+            }
+          }).catch(function(){});
+      });
+      initGeocoder('wh-address', 'wh-lat', 'wh-lon',
+        { get: function(){ return whMap; } },
+        { value: null },
+        { onSelect: function(lat, lon) {
+            document.getElementById('wh-lat').value = lat.toFixed(6);
+            document.getElementById('wh-lon').value = lon.toFixed(6);
+          }
+        }
+      );
+    } else { whMap.invalidateSize(); }
+    var lat = parseFloat(document.getElementById('wh-lat').value);
+    var lon = parseFloat(document.getElementById('wh-lon').value);
+    if (!isNaN(lat) && !isNaN(lon)) {
+      whMap.setView([lat, lon], 14);
+      if (whMarker) whMap.removeLayer(whMarker);
+      whMarker = L.marker([lat, lon]).addTo(whMap);
+    }
+  }, {once: true});
+}
+
+async function saveWarehouse() {
+  var id   = document.getElementById('wh-id').value;
+  var name = document.getElementById('wh-name').value.trim();
+  var addr = document.getElementById('wh-address').value.trim();
+  var lat  = parseFloat(document.getElementById('wh-lat').value);
+  var lon  = parseFloat(document.getElementById('wh-lon').value);
+  if (!name || !addr) { showToast('Заполните название и адрес', 'danger'); return; }
+  if (isNaN(lat) || isNaN(lon)) { showToast('Укажите координаты на карте', 'danger'); return; }
+  var resp = await fetch(id ? '/api/warehouses/'+id : '/api/warehouses/', {
+    method: id ? 'PUT' : 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({name, address: addr, lat, lon}),
+  });
+  if (resp.ok) {
+    bootstrap.Modal.getInstance(document.getElementById('warehouse-modal')).hide();
+    showToast(id ? 'Склад обновлён' : 'Склад добавлен', 'success');
+    loadWarehouses();
+  } else {
+    var e = await resp.json().catch(function(){return{};});
+    showToast(e.detail || 'Ошибка', 'danger');
+  }
+}
+
+async function deleteWarehouse(id) {
+  if (!confirm('Деактивировать склад?')) return;
+  await fetch('/api/warehouses/'+id, {method:'DELETE'});
+  showToast('Склад деактивирован', 'success');
+  loadWarehouses();
+}
+</script>
+{% endblock %}

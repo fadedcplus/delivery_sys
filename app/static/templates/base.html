@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}DeliverySystem{% endblock %}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/static/css/style.css">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark" id="main-navbar">
+  <div class="container-fluid px-4">
+    <a class="navbar-brand d-flex align-items-center gap-2" href="/">
+      <div class="brand-icon"><i class="bi bi-truck" style="font-size:12px"></i></div>
+      <span class="brand-text">DeliverySystem</span>
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navMenu">
+      <ul class="navbar-nav me-auto gap-1">
+        {% if current_user %}
+          {% if current_user.role == 'dispatcher' %}
+            <li class="nav-item"><a class="nav-link {% if '/dispatcher' in request.url.path %}active{% endif %}" href="/dispatcher"><i class="bi bi-grid-3x3-gap me-1"></i>Диспетчер</a></li>
+            <li class="nav-item"><a class="nav-link {% if '/analytics' in request.url.path %}active{% endif %}" href="/analytics"><i class="bi bi-bar-chart-line me-1"></i>Аналитика</a></li>
+          {% elif current_user.role == 'courier' %}
+            <li class="nav-item"><a class="nav-link {% if '/courier' in request.url.path %}active{% endif %}" href="/courier"><i class="bi bi-bicycle me-1"></i>Мои доставки</a></li>
+          {% else %}
+            <li class="nav-item"><a class="nav-link {% if request.url.path == '/' %}active{% endif %}" href="/"><i class="bi bi-box-seam me-1"></i>Мои заказы</a></li>
+          {% endif %}
+          <li class="nav-item"><a class="nav-link {% if '/about' in request.url.path %}active{% endif %}" href="/about"><i class="bi bi-info-circle me-1"></i>О системе</a></li>
+        {% endif %}
+      </ul>
+      <ul class="navbar-nav gap-1">
+        {% if current_user %}
+          <!-- Тёмная тема -->
+          <li class="nav-item">
+            <button id="theme-toggle" class="btn btn-link nav-link" title="Тёмная тема" style="border:none;padding:6px 10px">
+              <i class="bi bi-moon" id="theme-icon"></i>
+            </button>
+          </li>
+          <!-- Уведомления -->
+          <li class="nav-item">
+            <a class="nav-link position-relative" href="#" id="nav-notif-btn" title="Уведомления">
+              <i class="bi bi-bell"></i>
+              <span id="nav-notif-badge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                    style="font-size:.6rem;display:none">0</span>
+            </a>
+          </li>
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">
+              <div class="user-avatar">{{ current_user.full_name[:1] }}</div>
+              <div>
+                <div style="font-size:.85rem;font-weight:600;line-height:1.2">{{ current_user.full_name.split()[0] }}</div>
+                <div style="font-size:.7rem;opacity:.7">
+                  {% if current_user.role == 'dispatcher' %}Диспетчер
+                  {% elif current_user.role == 'courier' %}Курьер
+                  {% else %}Клиент{% endif %}
+                </div>
+              </div>
+            </a>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><h6 class="dropdown-header">{{ current_user.full_name }}</h6></li>
+              <li><hr class="dropdown-divider"></li>
+              {% if current_user.role == 'dispatcher' %}
+              <li><a class="dropdown-item" href="/profile"><i class="bi bi-person-gear me-2"></i>Профиль и настройки</a></li>
+              <li><hr class="dropdown-divider"></li>
+              {% endif %}
+              <li><a class="dropdown-item text-danger" href="#" id="nav-logout"><i class="bi bi-box-arrow-right me-2"></i>Выйти</a></li>
+            </ul>
+          </li>
+        {% endif %}
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="main-content">{% block content %}{% endblock %}</main>
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
+<div id="loader-overlay" class="d-none position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center" style="background:rgba(0,0,0,.5);z-index:9999">
+  <div class="text-center text-white">
+    <div class="spinner-border mb-3" style="width:3rem;height:3rem"></div>
+    <div id="loader-msg" class="fs-5">Обработка...</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/js/geocode.js"></script>
+<script>
+  function showToast(msg, type) {
+    type = type || 'success';
+    var id = 'toast-' + Date.now();
+    var icons = {success:'check-circle-fill', danger:'exclamation-triangle-fill', info:'info-circle-fill', warning:'exclamation-triangle-fill'};
+    var el = document.createElement('div');
+    el.id = id; el.className = 'toast align-items-center text-bg-' + type + ' border-0';
+    el.setAttribute('role','alert'); el.setAttribute('data-bs-delay','4000');
+    el.innerHTML = '<div class="d-flex"><div class="toast-body d-flex align-items-center gap-2"><i class="bi bi-'+(icons[type]||'info-circle-fill')+'"></i>'+msg+'</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>';
+    document.getElementById('toast-container').appendChild(el);
+    if (typeof bootstrap !== 'undefined') new bootstrap.Toast(el).show();
+  }
+  function showLoader(msg) {
+    var o = document.getElementById('loader-overlay'); var m = document.getElementById('loader-msg');
+    if (o) o.classList.remove('d-none'); if (m) m.textContent = msg || 'Обработка...';
+  }
+  function hideLoader() { var o = document.getElementById('loader-overlay'); if (o) o.classList.add('d-none'); }
+  function formatMinutes(min) {
+    if (!min && min !== 0) return '—';
+    var h = Math.floor(min/60), m = Math.round(min%60);
+    return h > 0 ? h+' ч '+m+' мин' : m+' мин';
+  }
+
+
+  // ── Тёмная тема ────────────────────────────────────────
+  (function() {
+    var saved = localStorage.getItem('ds_theme') || 'light';
+    function applyTheme(t) {
+      document.documentElement.setAttribute('data-bs-theme', t);
+      document.body.setAttribute('data-bs-theme', t);
+      var navbar = document.getElementById('main-navbar');
+      var icon   = document.getElementById('theme-icon');
+      if (t === 'dark') {
+        if (navbar) {
+          navbar.style.background = '#1a1a1a';
+          navbar.style.borderBottomColor = '#333';
+        }
+        document.body.style.background = '#111';
+        if (icon) { icon.className = 'bi bi-sun'; }
+      } else {
+        if (navbar) {
+          navbar.style.background = '#fff';
+          navbar.style.borderBottomColor = '#efefef';
+        }
+        document.body.style.background = '#f9f9f9';
+        if (icon) { icon.className = 'bi bi-moon'; }
+      }
+      // Карточки и тексты
+      document.querySelectorAll('.ds-card,.stat-card,.client-order-item,.courier-order-item-d').forEach(function(el) {
+        el.style.background = t === 'dark' ? '#1e1e1e' : '';
+        el.style.borderColor = t === 'dark' ? '#333' : '';
+        el.style.color       = t === 'dark' ? '#e2e8f0' : '';
+      });
+      localStorage.setItem('ds_theme', t);
+    }
+    applyTheme(saved);
+    document.addEventListener('DOMContentLoaded', function() {
+      applyTheme(saved);
+      var btn = document.getElementById('theme-toggle');
+      if (btn) btn.addEventListener('click', function() {
+        var cur = localStorage.getItem('ds_theme') || 'light';
+        applyTheme(cur === 'dark' ? 'light' : 'dark');
+      });
+    });
+  })();
+
+  // Уведомления — опрос каждые 30 сек
+  (function() {
+    var badge = document.getElementById('nav-notif-badge');
+    if (!badge) return;
+    async function checkNotifs() {
+      try {
+        var r = await fetch('/api/notifications/unread_count');
+        if (!r.ok) return;
+        var d = await r.json();
+        var cnt = d.count || 0;
+        badge.textContent = cnt > 9 ? '9+' : cnt;
+        badge.style.display = cnt > 0 ? '' : 'none';
+      } catch(e) {}
+    }
+    checkNotifs();
+    setInterval(checkNotifs, 30000);
+    var btn = document.getElementById('nav-notif-btn');
+    if (btn) btn.addEventListener('click', async function(e) {
+      e.preventDefault();
+      try {
+        var r = await fetch('/api/notifications/');
+        var items = r.ok ? await r.json() : [];
+        var unread = items.filter(function(n){return !n.is_read;});
+        if (!items.length) { showToast('Уведомлений нет', 'info'); return; }
+        // Отмечаем как прочитанные
+        await fetch('/api/notifications/read_all', {method:'PUT'});
+        badge.style.display = 'none';
+        // Показываем последние 3
+        items.slice(0,3).forEach(function(n) {
+          showToast(n.message, n.type === 'success' ? 'success' : 'info');
+        });
+      } catch(e) {}
+    });
+  })();
+
+  // Выход
+  var nl = document.getElementById('nav-logout');
+  if (nl) nl.addEventListener('click', async function(e) {
+    e.preventDefault();
+    await fetch('/api/auth/logout', {method:'POST'});
+    window.location.href = '/login';
+  });
+</script>
+<style>
+  .user-avatar { width:30px;height:30px;background:rgba(255,255,255,.15);border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.9rem;flex-shrink:0; }
+</style>
+{% block scripts %}{% endblock %}
+</body>
+</html>

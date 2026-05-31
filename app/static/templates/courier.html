@@ -1,0 +1,1477 @@
+{% extends "base.html" %}
+{% block title %}Панель курьера | DeliverySystem{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3 px-4">
+
+  <!-- Заголовок -->
+  <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <h4 class="fw-bold mb-0">Панель курьера</h4>
+      <small class="text-muted">{{ current_user.full_name }}</small>
+    </div>
+    <span id="online-badge" class="badge bg-secondary fs-6 px-3">⚫ Офлайн</span>
+  </div>
+
+  <div class="row g-3">
+
+    <!-- ЛЕВАЯ КОЛОНКА: управление -->
+    <div class="col-lg-4 d-flex flex-column gap-3">
+
+      <!-- Счётчики -->
+      <div class="row g-2">
+        <div class="col-6"><div class="stat-card p-2">
+          <div class="stat-icon" style="background:#fef9c3;color:#92400e;width:34px;height:34px;font-size:15px"><i class="bi bi-clock-history"></i></div>
+          <div><div class="stat-value" id="cr-active" style="font-size:1.2rem">—</div><div class="stat-label">Активных</div></div>
+        </div></div>
+        <div class="col-6"><div class="stat-card p-2">
+          <div class="stat-icon" style="background:#dcfce7;color:#166534;width:34px;height:34px;font-size:15px"><i class="bi bi-check-circle"></i></div>
+          <div><div class="stat-value text-success" id="cr-done-today" style="font-size:1.2rem">—</div><div class="stat-label">Выполнено</div></div>
+        </div></div>
+      </div>
+
+      <!-- Список заказов -->
+      <div class="ds-card p-0">
+        <div class="ds-card-header px-3 pt-2 pb-1">
+          <div class="icon" style="width:30px;height:30px;font-size:14px"><i class="bi bi-list-check"></i></div>
+          <h5 style="font-size:.9rem">Мои заказы</h5>
+          <div class="ms-auto d-flex gap-1">
+            <button class="btn btn-xs btn-outline-secondary" onclick="toggleSelectAll()" id="btn-select-all" title="Выбрать все">
+              <i class="bi bi-check-all"></i>
+            </button>
+          </div>
+        </div>
+        <div id="courier-orders-list" style="max-height:300px;overflow-y:auto">
+          <div class="text-center py-4 text-muted small"><div class="spinner-border spinner-border-sm me-2"></div>Загрузка...</div>
+        </div>
+        <!-- Панель выбранных заказов -->
+        <div id="selection-bar" class="px-3 py-2 border-top" style="display:none">
+          <div class="d-flex align-items-center gap-2">
+            <span class="small text-muted">Выбрано: <strong id="selected-count">0</strong></span>
+            <button class="btn btn-primary btn-sm ms-auto" onclick="buildRouteFromSelected()">
+              <i class="bi bi-map-fill me-1"></i>Построить маршрут
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Блок симуляции движения -->
+      <div class="ds-card" id="tracking-control-card">
+        <div class="ds-card-header mb-2">
+          <div class="icon" style="background:#eff6ff;color:#1a56db"><i class="bi bi-broadcast"></i></div>
+          <h5>Симуляция движения</h5>
+          <span id="tracking-mode-badge" class="badge bg-secondary ms-auto">Выкл</span>
+        </div>
+
+        <!-- Скорость -->
+        <div id="sim-settings" class="mb-3">
+          <label class="form-label small fw-semibold">Скорость</label>
+          <div class="d-flex align-items-center gap-2">
+            <div class="btn-group btn-group-sm flex-grow-1">
+              <button class="btn btn-outline-secondary" onclick="setSimSpeed(1)" id="spd-1">×1</button>
+              <button class="btn btn-primary" onclick="setSimSpeed(3)" id="spd-3">×3</button>
+              <button class="btn btn-outline-secondary" onclick="setSimSpeed(5)" id="spd-5">×5</button>
+              <button class="btn btn-outline-secondary" onclick="setSimSpeed(10)" id="spd-10">×10</button>
+            </div>
+            <span class="small text-muted" id="sim-kmh-label">150 км/ч</span>
+          </div>
+        </div>
+
+        <!-- Кнопки запуска -->
+        <div class="d-flex gap-2 mb-2" id="rebuild-route-bar" style="display:none!important">
+          <button class="btn btn-outline-secondary btn-sm w-100" onclick="rebuildRoute()" title="Перестроить маршрут с новыми заказами">
+            <i class="bi bi-arrow-repeat me-1"></i>Перестроить маршрут
+          </button>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-success flex-grow-1" id="btn-start-tracking" onclick="startTracking()">
+            <i class="bi bi-play-fill me-1"></i>Запустить
+          </button>
+          <button class="btn btn-warning flex-grow-1" id="btn-pause-tracking" onclick="pauseTracking()" style="display:none">
+            <i class="bi bi-pause-fill me-1"></i>Пауза
+          </button>
+          <button class="btn btn-danger" id="btn-stop-tracking" onclick="stopTracking()" style="display:none">
+            <i class="bi bi-stop-fill"></i>
+          </button>
+        </div>
+
+        <!-- Прогресс -->
+        <div id="sim-progress-panel" class="mt-3" style="display:none">
+          <div class="sim-progress-bar-wrap mb-1" style="height:8px">
+            <div class="sim-progress-bar" id="sim-bar" style="background:#1a56db"></div>
+          </div>
+          <div class="d-flex justify-content-between small text-muted">
+            <span id="sim-dist-label">0 / 0 км</span>
+            <span id="sim-eta-label">ETA —</span>
+          </div>
+          <div class="sim-segment-info mt-2" id="sim-turn-info" style="display:none">
+            <i class="bi bi-arrow-up text-primary me-1" id="sim-turn-icon"></i>
+            <span id="sim-turn-text">Прямо</span>
+          </div>
+        </div>
+
+        <!-- GPS статус (hidden, используется только в GPS-режиме) -->
+        <input type="radio" class="d-none" name="track-mode" id="mode-sim" value="simulation" checked>
+        <input type="radio" class="d-none" name="track-mode" id="mode-gps" value="gps">
+        <select class="d-none" id="track-order-select"><option value="">—</option></select>
+        <div id="gps-note" style="display:none"></div>
+        <!-- GPS статус -->
+        <div id="gps-status-panel" class="mt-3" style="display:none">
+          <div class="sim-realtime-bar">
+            <div class="d-flex align-items-center gap-2" style="font-size:.8rem">
+              <span class="sim-live-dot" id="gps-dot"></span>
+              <span class="text-muted">GPS:</span>
+              <strong id="gps-coords">—</strong>
+              <span class="ms-auto text-muted" id="gps-accuracy"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Карточка прямого заказа -->
+      <div class="ds-card" id="order-action-card" style="display:none">
+        <div class="small fw-semibold mb-2">
+          <i class="bi bi-box-seam me-1 text-warning"></i>
+          Заказ <span id="action-order-id">#—</span>
+        </div>
+        <div class="small text-muted mb-3 text-truncate" id="action-order-addr"></div>
+        <div class="d-flex gap-2 flex-column">
+          <button class="btn btn-success w-100" id="btn-accept-order" onclick="acceptOrder()">
+            <i class="bi bi-check-circle me-1"></i>Принял — начинаю доставку
+          </button>
+          <button class="btn btn-primary w-100" id="btn-delivered" onclick="completeOrder()" style="display:none">
+            <i class="bi bi-flag-fill me-1"></i>Доставил! Завершить заказ
+          </button>
+        </div>
+      </div>
+
+      <!-- Карточка текущей точки маршрута (для мультизаказного маршрута) -->
+      <div class="ds-card" id="route-point-card" style="display:none">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <div class="rounded-circle d-flex align-items-center justify-content-center"
+               style="width:28px;height:28px;background:#1d4ed8;color:white;font-size:.8rem;font-weight:700;flex-shrink:0"
+               id="route-point-num">1</div>
+          <div>
+            <div class="small fw-semibold" id="route-point-title">Точка доставки</div>
+            <div class="small text-muted" id="route-point-progress">—</div>
+          </div>
+        </div>
+        <div class="small text-muted mb-1 text-truncate" id="route-point-addr"></div>
+        <div class="small text-muted mb-1" id="route-point-desc" style="display:none"></div>
+        <div id="route-point-meta" class="mb-2" style="display:none">
+          <div id="route-point-priority" class="small mb-1"></div>
+          <div id="route-point-comment" class="small text-muted fst-italic"></div>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-outline-secondary btn-sm flex-grow-1" onclick="prevRoutePoint()" id="btn-prev-point" disabled>
+            <i class="bi bi-chevron-left"></i> Назад
+          </button>
+          <button class="btn btn-success flex-grow-1" id="btn-complete-point" onclick="completeRoutePoint()">
+            <i class="bi bi-check-lg me-1"></i>Выполнить заказ
+          </button>
+          <button class="btn btn-outline-secondary btn-sm flex-grow-1" onclick="nextRoutePoint()" id="btn-next-point">
+            Вперёд <i class="bi bi-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ПРАВАЯ КОЛОНКА: карта -->
+    <div class="col-lg-8">
+      <div class="ds-card p-0">
+        <div class="tracker-header">
+          <div class="d-flex align-items-center gap-2">
+            <div class="tracker-icon"><i class="bi bi-map"></i></div>
+            <div>
+              <div class="fw-bold">Карта маршрута</div>
+              <div class="small text-muted" id="courier-map-subtitle">Выберите заказ</div>
+            </div>
+          </div>
+          <!-- Навигационные кнопки (видны когда маршрут загружен) -->
+          <div id="nav-controls" class="d-flex gap-2" style="display:none!important">
+            <button class="btn btn-sm btn-outline-secondary" onclick="prevWaypoint()" title="Предыдущая точка">
+              <i class="bi bi-chevron-left"></i>
+            </button>
+            <span class="small align-self-center text-muted" id="nav-wp-pos">—</span>
+            <button class="btn btn-sm btn-outline-secondary" onclick="nextWaypoint()" title="Следующая точка">
+              <i class="bi bi-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Панель навигации (поворотки) -->
+        <div id="nav-panel" style="display:none">
+          <div class="nav-current-step">
+            <div class="nav-arrow-box" id="nav-arrow-box">
+              <i class="bi bi-arrow-up-circle-fill" id="nav-arrow-icon" style="font-size:2rem"></i>
+            </div>
+            <div class="nav-step-text">
+              <div class="nav-step-main" id="nav-step-main">Начните движение</div>
+              <div class="nav-step-sub" id="nav-step-sub">Следуйте по маршруту</div>
+            </div>
+          </div>
+          <div class="nav-waypoint-bar">
+            <div id="nav-dots"></div>
+            <div class="nav-wp-info">
+              Точка <span id="nav-cur">1</span>/<span id="nav-tot">?</span>
+              &nbsp;·&nbsp; осталось <strong id="nav-left">—</strong> км
+              &nbsp;·&nbsp; ETA <strong id="nav-eta-text">—</strong>
+            </div>
+          </div>
+        </div>
+
+        <div id="courier-map" style="height:450px"></div>
+
+        <!-- Список точек -->
+        <div id="steps-list-wrap" class="p-2" style="display:none">
+          <div id="nav-steps-list" class="nav-steps-list"></div>
+        </div>
+
+        <!-- Нижняя панель переключения режима карты -->
+        <div id="map-bottom-bar" class="d-flex gap-2 p-2 border-top" style="display:none">
+          <button class="btn btn-sm btn-outline-primary flex-grow-1" onclick="toggleNavMode()" id="btn-nav-toggle">
+            <i class="bi bi-signpost-split me-1"></i>Навигация
+          </button>
+          <button class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="fitMapToRoute()">
+            <i class="bi bi-arrows-fullscreen me-1"></i>Весь маршрут
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Модал истории заказа -->
+<div class="modal fade" id="courier-history-modal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h5 class="modal-title small fw-bold" id="courier-history-title">
+          <i class="bi bi-clock-history me-2 text-primary"></i>История
+        </h5>
+        <button class="btn-close btn-sm" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body py-2">
+        <div id="courier-history-body" style="min-height:80px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<style>
+/* Пульсация кнопки при прибытии к точке */
+@keyframes btnPulse {
+  0%   { box-shadow: 0 0 0 0 rgba(22,163,74,.6); }
+  70%  { box-shadow: 0 0 0 12px rgba(22,163,74,0); }
+  100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); }
+}
+.pulse {
+  animation: btnPulse 0.8s ease-out 3;
+}
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/simulation.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════════
+   КУРЬЕРСКАЯ СТРАНИЦА
+   Управление трекингом (GPS + симуляция) + навигация по маршруту
+   ═══════════════════════════════════════════════════════════ */
+
+// ── Состояние ────────────────────────────────────────────────
+var courierMap         = null;
+var routeFilter        = 'in_progress';
+var selectedRoute      = null;   // текущий HubDeliveryRoute
+var selectedDirectOrder = null;  // заказ, назначенный напрямую (без hub-маршрута)
+var currentTrackingKey  = null;  // ключ текущей симуляции в SimEngine
+var allWaypoints  = [];
+var allSegments   = [];
+var roadGeom      = null;
+var segGeoms      = null;
+var currentWpIdx  = 0;
+var navMode       = false;
+var simSpeed      = 3;
+var trackingActive= false;
+var trackingPaused= false;
+var trackingMode  = 'simulation';  // 'simulation' | 'gps'
+var gpsWatchId    = null;
+var sendInterval  = null;
+
+// Слои карты
+var mapLayers = { route: null, wps: [], courier: null, covered: null, arrow: null };
+
+// ── Инициализация карты ──────────────────────────────────────
+function initMap() {
+  if (courierMap) return;
+  courierMap = L.map('courier-map', { zoomControl: true }).setView([51.18, 71.45], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(courierMap);
+}
+
+// ════════════════════════════════════════════════════════════
+// СПИСОК ЗАКАЗОВ
+// ════════════════════════════════════════════════════════════
+function filterRoutes(status) {
+  routeFilter = status;
+  ['active','new','all'].forEach(function(k) {
+    var b = document.getElementById('f-'+k);
+    if (b) b.className = 'btn btn-xs btn-outline-secondary';
+  });
+  var map2 = { in_progress:'active', planned:'new', '':'all' };
+  var b = document.getElementById('f-'+(map2[status]||'all'));
+  if (b) b.className = 'btn btn-xs btn-outline-warning';
+  loadCourierRoutes();
+}
+
+// Состояние выбранных заказов и активного маршрута
+var selectedOrderIds = [];
+var activeRouteOrders = [];  // заказы текущего построенного маршрута
+var activeRoutePointIdx = 0; // индекс текущей точки в маршруте
+
+async function loadCourierRoutes() {
+  try {
+    var ordersResp = await fetch('/api/orders/?limit=50');
+    var orders = ordersResp.ok ? await ordersResp.json() : [];
+
+    // Все активные заказы назначенные курьеру
+    var activeOrders = orders.filter(function(o) {
+      return ['new','in_progress','in_delivery'].indexOf(o.status) >= 0;
+    });
+    var doneOrders = orders.filter(function(o) { return o.status === 'completed'; });
+
+    document.getElementById('cr-active').textContent     = activeOrders.length;
+    document.getElementById('cr-done-today').textContent = doneOrders.length;
+
+    // Обновляем select трекинга
+    var sel = document.getElementById('track-order-select');
+    var cur = sel ? sel.value : '';
+    if (sel) {
+      var opts = '<option value="">— выберите заказ —</option>';
+      activeOrders.filter(function(o){return o.status !== 'new';}).forEach(function(o) {
+        opts += '<option value="o'+o.id+'"'+(cur==='o'+o.id?' selected':'')+'>'+
+          'Заказ #'+o.id+' — '+o.destination_address.substring(0,20)+'</option>';
+      });
+      sel.innerHTML = opts;
+    }
+
+    var list = document.getElementById('courier-orders-list');
+
+    // Если есть активный маршрут — показываем его с прогрессом
+    if (activeRouteOrders.length > 0) {
+      var done  = activeRouteOrders.filter(function(o){return o.status==='completed';}).length;
+      var total = activeRouteOrders.length;
+      var pct   = Math.round(done / total * 100);
+      var html  = '<div class="px-3 py-2" style="background:#f0f9ff;border-bottom:2px solid #3b82f6">'
+        + '<div class="d-flex justify-content-between align-items-center mb-1">'
+        + '<div class="small fw-bold text-primary"><i class="bi bi-map me-1"></i>Активный маршрут</div>'
+        + '<div class="small text-muted">'+done+' из '+total+' доставлено</div>'
+        + '</div>'
+        + '<div class="progress mb-1" style="height:6px"><div class="progress-bar bg-primary" style="width:'+pct+'%"></div></div>'
+        + '</div>';
+
+      activeRouteOrders.forEach(function(o, i) {
+        // Ищем актуальный статус из свежих orders
+        var fresh = orders.find(function(x){return x.id===o.id;});
+        if (fresh) o.status = fresh.status;
+        var isDone = o.status === 'completed';
+        var isCur  = i === activeRoutePointIdx;
+        var color  = isDone ? '#059669' : isCur ? '#1d4ed8' : '#94a3b8';
+        var bg     = isDone ? '#f0fdf4' : isCur ? '#eff6ff' : '';
+        html += '<div class="client-order-item" '
+          +'style="border-left:4px solid '+color+';cursor:pointer;padding:.5rem .75rem;'+(bg?'background:'+bg:'')+'" '
+          +'onclick="jumpToRoutePoint('+i+')">'
+          + '<div class="d-flex align-items-center gap-2">'
+          + '<div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" '
+          +   'style="width:24px;height:24px;background:'+color+';color:white;font-size:.7rem;font-weight:700">'
+          + (isDone ? '<i class="bi bi-check"></i>' : (i+1))+'</div>'
+          + '<div class="flex-grow-1 min-w-0">'
+          + '<div class="small fw-bold text-truncate">'+o.destination_address+'</div>'
+          + (o.cargo_description ? '<div class="small text-muted text-truncate">'+o.cargo_description+'</div>' : '')
+          + '</div>'
+          + (isDone ? '<span class="badge bg-success">✓</span>' : isCur ? '<span class="badge bg-primary">Сейчас</span>' : '')
+          + '</div></div>';
+      });
+
+      // Кнопка завершить маршрут (если все выполнены)
+      if (done === total) {
+        html += '<div class="px-3 py-2"><button class="btn btn-success btn-sm w-100" onclick="finishRoute()">'
+          + '<i class="bi bi-flag-fill me-1"></i>Маршрут завершён! Закрыть</button></div>';
+      }
+
+      list.innerHTML = html;
+      updateSelectionBar();
+      return;
+    }
+
+    // Нет активного маршрута — показываем список заказов с чекбоксами
+    if (!activeOrders.length) {
+      list.innerHTML = '<div class="text-center py-4 text-muted small">'
+        +'<i class="bi bi-inbox" style="font-size:1.5rem;opacity:.3"></i>'
+        +'<div class="mt-1">Нет активных заказов</div></div>';
+      updateSelectionBar();
+      return;
+    }
+
+    var statusColor = { new:'#64748b', in_progress:'#1d4ed8', in_delivery:'#059669' };
+    var statusLabel = { new:'Новый', in_progress:'В работе', in_delivery:'Едет' };
+
+    var html = activeOrders.map(function(o) {
+      var color = statusColor[o.status]||'#64748b';
+      var label = statusLabel[o.status]||o.status;
+      var checked = selectedOrderIds.indexOf(o.id) >= 0;
+      return '<div class="client-order-item d-flex align-items-start gap-2" '
+        +'style="border-left:3px solid '+color+';padding:.6rem .75rem">'
+        + '<input type="checkbox" class="form-check-input mt-1 order-cb" '
+        +   'value="'+o.id+'" '+(checked?'checked':'')+' '
+        +   'onchange="onOrderCheck('+o.id+', this.checked)" style="flex-shrink:0">'
+        + '<div class="flex-grow-1 min-w-0" onclick="selectDirectOrder('+o.id+')" style="cursor:pointer">'
+        + '<div class="small fw-bold" style="color:'+color+'">#'+o.id
+        +   ' <span class="badge" style="background:'+color+'22;color:'+color+';font-weight:500">'+label+'</span></div>'
+        + '<div class="small text-truncate">'+o.destination_address+'</div>'
+        + (o.cargo_description ? '<div class="small text-muted text-truncate">'+o.cargo_description+'</div>' : '')
+        + '</div></div>';
+    }).join('');
+
+    list.innerHTML = html;
+    updateSelectionBar();
+  } catch(e) { console.error('loadCourierRoutes:', e); }
+}
+
+function onOrderCheck(id, checked) {
+  if (checked && selectedOrderIds.indexOf(id)<0) selectedOrderIds.push(id);
+  else selectedOrderIds = selectedOrderIds.filter(function(x){return x!==id;});
+  updateSelectionBar();
+}
+
+function toggleSelectAll() {
+  var cbs = document.querySelectorAll('.order-cb');
+  var allChecked = Array.from(cbs).every(function(cb){return cb.checked;});
+  selectedOrderIds = allChecked ? [] : Array.from(cbs).map(function(cb){return parseInt(cb.value);});
+  cbs.forEach(function(cb){ cb.checked = !allChecked; });
+  updateSelectionBar();
+}
+
+function updateSelectionBar() {
+  var bar = document.getElementById('selection-bar');
+  var cnt = document.getElementById('selected-count');
+  if (bar) bar.style.display = selectedOrderIds.length > 0 ? '' : 'none';
+  if (cnt) cnt.textContent = selectedOrderIds.length;
+}
+
+// ════════════════════════════════════════════════════════════
+// НАВИГАЦИЯ — ПОВОРОТКИ
+// ════════════════════════════════════════════════════════════
+function _bearing(p1, p2) {
+  var dL = (p2[1]-p1[1])*Math.PI/180;
+  var la1 = p1[0]*Math.PI/180, la2 = p2[0]*Math.PI/180;
+  var x = Math.sin(dL)*Math.cos(la2);
+  var y = Math.cos(la1)*Math.sin(la2) - Math.sin(la1)*Math.cos(la2)*Math.cos(dL);
+  return (Math.atan2(x,y)*180/Math.PI+360)%360;
+}
+function _turnType(b1, b2) {
+  var d = ((b2-b1)+360)%360;
+  if (d>330||d<30)   return {icon:'bi-arrow-up',          text:'Прямо',         color:'#1a56db'};
+  if (d<75)          return {icon:'bi-arrow-up-right',     text:'Правее',        color:'#1a56db'};
+  if (d<135)         return {icon:'bi-arrow-right',        text:'Направо',       color:'#d97706'};
+  if (d<180)         return {icon:'bi-arrow-down-right',   text:'Резко направо', color:'#dc2626'};
+  if (d<225)         return {icon:'bi-arrow-down',         text:'Разворот',      color:'#dc2626'};
+  if (d<285)         return {icon:'bi-arrow-left',         text:'Налево',        color:'#d97706'};
+  return              {icon:'bi-arrow-up-left',             text:'Левее',         color:'#1a56db'};
+}
+function _buildTurnInstructions() {
+  allWaypoints.forEach(function(w,i) {
+    if (i===0) { w.turn={icon:'bi-play-fill',text:'Начало маршрута',color:'#059669'}; return; }
+    if (i===allWaypoints.length-1) { w.turn={icon:'bi-flag-fill',text:'Пункт назначения',color:'#dc2626'}; return; }
+    var b1 = _bearing([allWaypoints[i-1].lat,allWaypoints[i-1].lon],[w.lat,w.lon]);
+    var b2 = _bearing([w.lat,w.lon],[allWaypoints[i+1].lat,allWaypoints[i+1].lon]);
+    w.turn = _turnType(b1,b2);
+  });
+}
+
+function updateNavPanel() {
+  var w = allWaypoints[currentWpIdx];
+  if (!w) return;
+  var t = w.turn||{icon:'bi-arrow-up',text:'Прямо',color:'#1a56db'};
+  var iEl = document.getElementById('nav-arrow-icon');
+  var bEl = document.getElementById('nav-arrow-box');
+  if (iEl) { iEl.className='bi '+t.icon; iEl.style.color=t.color; }
+  if (bEl) bEl.style.color = t.color;
+  var mEl = document.getElementById('nav-step-main');
+  var sEl = document.getElementById('nav-step-sub');
+  if (mEl) mEl.textContent = t.text;
+  if (sEl) {
+    var nw = allWaypoints[currentWpIdx+1];
+    sEl.textContent = nw ? 'через '+(w.segDistKm?w.segDistKm.toFixed(2)+' км':'?')+' → '+(nw.label||'').substring(0,35)
+                         : 'Вы прибыли!';
+  }
+  // Dots
+  var dotsEl = document.getElementById('nav-dots');
+  if (dotsEl) dotsEl.innerHTML = allWaypoints.map(function(_,i) {
+    return '<span class="nav-dot'+(i<currentWpIdx?' done':i===currentWpIdx?' active':'')+'"></span>';
+  }).join('');
+  var rem = allWaypoints.slice(currentWpIdx).reduce(function(s,wp){return s+(wp.segDistKm||0);},0);
+  var rmt = allWaypoints.slice(currentWpIdx).reduce(function(s,wp){return s+(wp.segTimeMin||0);},0);
+  var lEl=document.getElementById('nav-left'), eEl=document.getElementById('nav-eta-text');
+  var cEl=document.getElementById('nav-cur'),  tEl=document.getElementById('nav-tot');
+  if(lEl) lEl.textContent=rem.toFixed(2); if(eEl) eEl.textContent=formatMinutes(rmt);
+  if(cEl) cEl.textContent=currentWpIdx+1; if(tEl) tEl.textContent=allWaypoints.length;
+  var wpPos = document.getElementById('nav-wp-pos');
+  if (wpPos) wpPos.textContent = (currentWpIdx+1)+'/'+allWaypoints.length;
+}
+
+function renderStepsList() {
+  var el = document.getElementById('nav-steps-list');
+  if (!el) return;
+  el.innerHTML = allWaypoints.map(function(w,i) {
+    var isCur=i===currentWpIdx, isDone=i<currentWpIdx;
+    var t=w.turn||{icon:'bi-arrow-up',text:'',color:'#1a56db'};
+    return '<div class="nav-step-row'+(isCur?' nav-step-active':'')+(isDone?' nav-step-done':'')+'" onclick="goToWaypoint('+i+')" style="cursor:pointer">'
+      +'<div class="nav-step-icon" style="color:'+t.color+'"><i class="bi '+t.icon+'"></i></div>'
+      +'<div class="nav-step-content"><div class="nav-step-label">'+(w.label||'Точка '+(i+1))+'</div>'
+      +(w.segDistKm?'<div class="nav-step-meta">'+w.segDistKm.toFixed(2)+' км · '+w.segTimeMin+' мин</div>':'')
+      +'</div>'
+      +(isDone?'<i class="bi bi-check-circle-fill text-success ms-auto"></i>':'')
+      +(isCur?'<span class="badge bg-warning text-dark ms-auto">Здесь</span>':'')
+      +'</div>';
+  }).join('');
+}
+
+function goToWaypoint(idx) {
+  if (idx<0||idx>=allWaypoints.length) return;
+  currentWpIdx = idx;
+  updateMapCourier();
+  if (navMode) updateNavPanel();
+  renderStepsList();
+}
+function prevWaypoint() { goToWaypoint(currentWpIdx-1); }
+function nextWaypoint() { goToWaypoint(currentWpIdx+1); }
+
+function toggleNavMode() {
+  navMode = !navMode;
+  document.getElementById('nav-panel').style.display       = navMode?'':'none';
+  document.getElementById('steps-list-wrap').style.display = navMode?'none':'';
+  document.getElementById('courier-map').style.height      = navMode?'360px':'450px';
+  if (courierMap) courierMap.invalidateSize();
+  var btn = document.getElementById('btn-nav-toggle');
+  if (btn) {
+    btn.className = navMode?'btn btn-sm btn-primary flex-grow-1':'btn btn-sm btn-outline-primary flex-grow-1';
+    btn.innerHTML = navMode
+      ?'<i class="bi bi-list-ol me-1"></i>Список точек'
+      :'<i class="bi bi-signpost-split me-1"></i>Навигация';
+  }
+  if (navMode) updateNavPanel();
+}
+
+function fitMapToRoute() {
+  if (!courierMap) return;
+  var coords = roadGeom && roadGeom.length>1 ? roadGeom
+             : allWaypoints.map(function(w){return[w.lat,w.lon];});
+  if (coords.length>1) try { courierMap.fitBounds(L.latLngBounds(coords),{padding:[30,30]}); } catch(e){}
+}
+
+// ════════════════════════════════════════════════════════════
+// РЕНДЕР КАРТЫ
+// ════════════════════════════════════════════════════════════
+function clearMapLayers() {
+  if (!courierMap) return;
+  [mapLayers.route,mapLayers.covered,mapLayers.arrow].forEach(function(l){if(l)courierMap.removeLayer(l);});
+  mapLayers.wps.forEach(function(m){courierMap.removeLayer(m);});
+  if (mapLayers.courier) courierMap.removeLayer(mapLayers.courier);
+  mapLayers.route=mapLayers.covered=mapLayers.arrow=mapLayers.courier=null;
+  mapLayers.wps=[];
+}
+
+function renderMap() {
+  if (!courierMap) return;
+  clearMapLayers();
+  var line = roadGeom&&roadGeom.length>2 ? roadGeom : allWaypoints.map(function(w){return[w.lat,w.lon];});
+  // Тень маршрута
+  L.polyline(line,{color:'#1a56db',weight:8,opacity:.12}).addTo(courierMap);
+  // Основная линия маршрута (сплошная)
+  mapLayers.route = L.polyline(line,{color:'#1a56db',weight:4,opacity:.6}).addTo(courierMap);
+  allWaypoints.forEach(function(w,i) {
+    var isF=i===0,isL=i===allWaypoints.length-1,isCur=i===currentWpIdx;
+    var color=isF?'#059669':isL?'#dc2626':isCur?'#f59e0b':'#1a56db';
+    var size=isCur?28:20;
+    var m = L.marker([w.lat,w.lon],{icon:L.divIcon({className:'',iconSize:[size,size],iconAnchor:[size/2,size],
+      html:'<div style="width:'+size+'px;height:'+size+'px;background:'+color+';border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid white;box-shadow:0 2px 5px rgba(0,0,0,.3)"></div>'}),
+      zIndexOffset:isCur?900:0})
+      .addTo(courierMap)
+      .bindPopup('<b>'+(isF?'🏭 Склад':isL?'🏁 Финал':'📍 '+(w.turn?w.turn.text:'Точка'))+'</b><br>'+(w.label||'').substring(0,50));
+    mapLayers.wps.push(m);
+  });
+  // Маркер курьера
+  var cw = allWaypoints[currentWpIdx]||allWaypoints[0];
+  if (cw) {
+    mapLayers.courier = L.marker([cw.lat,cw.lon],{icon:L.divIcon({className:'',iconSize:[40,40],iconAnchor:[20,20],
+      html:'<div class="courier-marker-pulse"><div class="courier-marker-inner"><i class="bi bi-truck-front-fill"></i></div></div>'}),
+      zIndexOffset:1000}).addTo(courierMap);
+  }
+  try { courierMap.fitBounds(L.latLngBounds(line),{padding:[30,30]}); } catch(e){}
+}
+
+function updateMapCourier() {
+  if (!courierMap) return;
+  var cw = allWaypoints[currentWpIdx];
+  if (!cw||!mapLayers.courier) return;
+  mapLayers.courier.setLatLng([cw.lat,cw.lon]);
+  courierMap.setView([cw.lat,cw.lon],15,{animate:true});
+  if (navMode && currentWpIdx>0) {
+    if (mapLayers.arrow) courierMap.removeLayer(mapLayers.arrow);
+    var nw = allWaypoints[currentWpIdx+1];
+    if (nw) {
+      mapLayers.arrow = L.polyline([[cw.lat,cw.lon],[nw.lat,nw.lon]],
+        {color:(cw.turn&&cw.turn.color)||'#1a56db',weight:5,opacity:.8}).addTo(courierMap);
+    }
+  }
+}
+
+// Обновляем позицию курьера из объекта {lat,lon,ptIdx,roadPts}
+function moveCourierToPos(lat, lon, roadPts, ptIdx) {
+  if (!courierMap||!mapLayers.courier) return;
+  mapLayers.courier.setLatLng([lat,lon]);
+  if (mapLayers.covered) { courierMap.removeLayer(mapLayers.covered); mapLayers.covered=null; }
+  if (roadPts&&ptIdx>0) {
+    var cov = roadPts.slice(0,ptIdx+1);
+    cov.push([lat,lon]);
+    mapLayers.covered = L.polyline(cov,{color:'#1a56db',weight:5,opacity:.9}).addTo(courierMap);
+  }
+  if (!courierMap.getBounds().contains([lat,lon])) {
+    courierMap.panTo([lat,lon],{animate:true,duration:.5});
+  }
+}
+
+
+// ── Звук при прибытии ─────────────────────────────────────
+function playArrivalSound() {
+  try {
+    var ctx = new (window.AudioContext || window.webkitAudioContext)();
+    // Два коротких бипа
+    [0, 0.18].forEach(function(delay) {
+      var osc  = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = 880;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.3, ctx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.15);
+      osc.start(ctx.currentTime + delay);
+      osc.stop(ctx.currentTime  + delay + 0.15);
+    });
+  } catch(e) {}
+}
+
+// ════════════════════════════════════════════════════════════
+// СИМУЛЯЦИЯ — через SimEngine
+// ════════════════════════════════════════════════════════════
+
+// Радиус прибытия в метрах (насколько близко = "прибыл")
+var ARRIVAL_RADIUS_M = 150;  // увеличен — при высокой скорости курьер проскакивает точки
+// Уже показанные toast'ы прибытия (чтобы не дублировать)
+var _arrivedPoints = {};
+
+function _distMeters(lat1, lon1, lat2, lon2) {
+  var R = 6371000;
+  var dLat = (lat2-lat1)*Math.PI/180;
+  var dLon = (lon2-lon1)*Math.PI/180;
+  var a = Math.sin(dLat/2)*Math.sin(dLat/2)
+        + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)
+        * Math.sin(dLon/2)*Math.sin(dLon/2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+SimEngine.onUpdate(function(key, state, calc) {
+  moveCourierToPos(calc.pos.lat, calc.pos.lon, state.roadPts, calc.pos.idx);
+  updateSimPanel(calc, state);
+
+  // Проверяем прибытие к каждой точке маршрута (кроме склада — точка 0)
+  if (activeRouteOrders.length > 0) {
+    allWaypoints.forEach(function(wp, wpIdx) {
+      if (wpIdx === 0) return; // пропускаем склад
+      var orderIdx = wpIdx - 1; // соответствующий заказ (0-based)
+      var order = activeRouteOrders[orderIdx];
+      if (!order || order.status === 'completed') return;
+      if (_arrivedPoints[order.id]) return; // уже обработали
+
+      var dist = _distMeters(calc.pos.lat, calc.pos.lon, wp.lat, wp.lon);
+      if (dist <= ARRIVAL_RADIUS_M) {
+        _arrivedPoints[order.id] = true;
+        activeRoutePointIdx = orderIdx;
+        currentWpIdx = wpIdx;
+        showRoutePointCard();
+        renderStepsList();
+        if (navMode) updateNavPanel();
+        playArrivalSound();
+        showToast('📍 Точка ' + (orderIdx+1) + ': ' + order.destination_address.substring(0,30), 'success');
+        // Выполняем немедленно — без паузы симуляции
+        (function(capturedIdx, capturedId) {
+          completeRoutePointById(capturedId, capturedIdx);
+        })(orderIdx, order.id);
+      }
+    });
+  } else if (selectedDirectOrder && allWaypoints.length >= 2) {
+    // Одиночный заказ
+    var dest = allWaypoints[allWaypoints.length - 1];
+    var dist  = _distMeters(calc.pos.lat, calc.pos.lon, dest.lat, dest.lon);
+    if (dist <= ARRIVAL_RADIUS_M && !_arrivedPoints['single_' + selectedDirectOrder.id]) {
+      _arrivedPoints['single_' + selectedDirectOrder.id] = true;
+      document.getElementById('btn-delivered').style.display    = '';
+      document.getElementById('btn-accept-order').style.display = 'none';
+      var btn = document.getElementById('btn-delivered');
+      if (btn) { btn.classList.add('pulse'); setTimeout(function(){ if(btn) btn.classList.remove('pulse'); }, 3000); }
+      playArrivalSound();
+      showToast('📍 Прибыли к адресу доставки! Нажмите "Доставил"', 'success');
+    }
+  }
+
+  // Обновляем currentWpIdx для навигации
+  var newWpIdx = Math.floor(calc.progress * (allWaypoints.length - 1));
+  if (newWpIdx !== currentWpIdx && newWpIdx < allWaypoints.length && !activeRouteOrders.length) {
+    currentWpIdx = newWpIdx;
+    if (navMode) updateNavPanel();
+    renderStepsList();
+  }
+
+  var trackOid = selectedDirectOrder ? selectedDirectOrder.id
+    : (activeRouteOrders.length ? activeRouteOrders[activeRoutePointIdx].id : null);
+  sendPositionToServer(calc.pos.lat, calc.pos.lon, trackOid, 'simulation',
+    state.kmh*state.speed, 0, calc.progress, calc.covered, calc.left, calc.etaSec);
+});
+
+SimEngine.onFinish(function(routeId, elapsed) {
+  var last = allWaypoints[allWaypoints.length-1];
+  if (last&&mapLayers.courier) mapLayers.courier.setLatLng([last.lat,last.lon]);
+
+  if (activeRouteOrders.length > 0) {
+    // Авто-выполняем последнюю точку если ещё не выполнена
+    var lastOrder = activeRouteOrders[activeRouteOrders.length - 1];
+    if (lastOrder && lastOrder.status !== 'completed' && !_arrivedPoints[lastOrder.id]) {
+      _arrivedPoints[lastOrder.id] = true;
+      var lastIdx = activeRouteOrders.length - 1;
+      activeRoutePointIdx = lastIdx;
+      showToast('📍 Прибыли к финальной точке!', 'success');
+      playArrivalSound();
+      completeRoutePointById(lastOrder.id, lastIdx, true);
+    }
+  } else if (selectedDirectOrder) {
+    showToast('📍 Прибыли к адресу! Нажмите "Доставил"', 'success');
+    document.getElementById('btn-delivered').style.display    = '';
+    document.getElementById('btn-accept-order').style.display = 'none';
+  }
+
+  document.getElementById('btn-pause-tracking').style.display = 'none';
+  document.getElementById('btn-stop-tracking').style.display  = 'none';
+  document.getElementById('btn-start-tracking').style.display = '';
+  trackingActive = false;
+  showToast('Симуляция завершена за ' + fmtSec(elapsed), 'info');
+});
+
+function updateSimPanel(calc, state) {
+  var total = state.totalLen||1;
+  var pct   = Math.round(calc.progress*100);
+  var bar   = document.getElementById('sim-bar');
+  if (bar) bar.style.width = pct+'%';
+  var dl = document.getElementById('sim-dist-label');
+  if (dl) dl.textContent = calc.covered.toFixed(2)+' / '+total.toFixed(2)+' км';
+  var el = document.getElementById('sim-eta-label');
+  if (el) el.textContent = 'ETA '+fmtSec(calc.etaSec);
+  // Текущий манёвр
+  var wp  = allWaypoints[currentWpIdx];
+  var ti  = document.getElementById('sim-turn-info');
+  var tic = document.getElementById('sim-turn-icon');
+  var tit = document.getElementById('sim-turn-text');
+  if (ti&&wp&&wp.turn) {
+    ti.style.display='';
+    if (tic) { tic.className='bi '+wp.turn.icon+' text-primary me-1'; }
+    if (tit) tit.textContent = wp.turn.text;
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+// GPS-РЕЖИМ
+// ════════════════════════════════════════════════════════════
+var lastGpsLat = null, lastGpsLon = null;
+
+function startGps() {
+  if (!navigator.geolocation) {
+    showToast('Геолокация не поддерживается браузером','danger'); return false;
+  }
+  gpsWatchId = navigator.geolocation.watchPosition(
+    function(pos) {
+      lastGpsLat = pos.coords.latitude;
+      lastGpsLon = pos.coords.longitude;
+      var acc = pos.coords.accuracy ? Math.round(pos.coords.accuracy)+'м' : '';
+      var coordsEl = document.getElementById('gps-coords');
+      if (coordsEl) coordsEl.textContent = lastGpsLat.toFixed(5)+', '+lastGpsLon.toFixed(5);
+      var accEl = document.getElementById('gps-accuracy');
+      if (accEl) accEl.textContent = 'точность: '+acc;
+      // Двигаем маркер
+      if (courierMap&&mapLayers.courier) {
+        mapLayers.courier.setLatLng([lastGpsLat,lastGpsLon]);
+        if (!courierMap.getBounds().contains([lastGpsLat,lastGpsLon]))
+          courierMap.panTo([lastGpsLat,lastGpsLon],{animate:true});
+      }
+    },
+    function(err) { showToast('GPS ошибка: '+err.message,'warning'); },
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+  );
+  return true;
+}
+
+function stopGps() {
+  if (gpsWatchId !== null) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId=null; }
+}
+
+// ════════════════════════════════════════════════════════════
+// ОТПРАВКА ПОЗИЦИИ НА СЕРВЕР
+// ════════════════════════════════════════════════════════════
+function sendPositionToServer(lat, lon, orderId, mode, speed, heading, progress, distDone, distLeft, etaSec) {
+  fetch('/api/tracking/update', {
+    method: 'POST',
+    headers: { 'Content-Type':'application/json' },
+    body: JSON.stringify({
+      lat: lat, lon: lon,
+      order_id: orderId||null,
+      speed:    speed||0,
+      heading:  heading||0,
+      mode:     mode||'simulation',
+      progress: progress||0,
+      dist_done:distDone||0,
+      dist_left:distLeft||0,
+      eta_sec:  etaSec||null,
+    }),
+  }).catch(function(){});
+  // Обновляем last_active_at для защиты от "брошенных" заказов
+  if (orderId) {
+    fetch('/api/orders/' + orderId + '/ping', { method: 'POST' }).catch(function(){});
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+// УПРАВЛЕНИЕ ТРЕКИНГОМ
+// ════════════════════════════════════════════════════════════
+function setSimSpeed(v) {
+  simSpeed = v;
+  [1,3,5,10].forEach(function(s) {
+    var b = document.getElementById('spd-'+s);
+    if (b) b.className = s===v ? 'btn btn-primary' : 'btn btn-outline-secondary';
+  });
+  var lbl = document.getElementById('sim-kmh-label');
+  if (lbl) lbl.textContent = (50*v)+' км/ч';
+  if (trackingActive && trackingMode==='simulation') {
+    SimEngine.setSpeedOne(currentTrackingKey, v);
+  }
+}
+
+function startTracking() {
+  if (!allWaypoints || allWaypoints.length < 2) {
+    showToast('Сначала постройте маршрут — выберите заказы и нажмите "Построить маршрут"', 'warning');
+    return;
+  }
+  // Генерируем ключ для SimEngine
+  var key = activeRouteOrders.length > 0
+    ? 'route_' + activeRouteOrders.map(function(o){return o.id;}).join('_')
+    : (selectedDirectOrder ? 'o' + selectedDirectOrder.id : 'manual_' + Date.now());
+  _doStart(key);
+}
+
+function _doStart(key) {
+  if (!allWaypoints || allWaypoints.length < 2) {
+    showToast('Маршрут не загружен или содержит только одну точку','warning');
+    return;
+  }
+  currentTrackingKey = key;
+  trackingActive = true;
+  trackingPaused = false;
+  trackingMode   = document.querySelector('input[name="track-mode"]:checked').value;
+
+  document.getElementById('btn-start-tracking').style.display = 'none';
+  document.getElementById('btn-pause-tracking').style.display = '';
+  document.getElementById('btn-stop-tracking').style.display  = '';
+  setBadge('🟢 Онлайн', 'bg-success');
+  document.getElementById('tracking-mode-badge').className = 'badge ms-auto '
+    + (trackingMode==='gps' ? 'bg-success' : 'bg-primary');
+  document.getElementById('tracking-mode-badge').textContent =
+    trackingMode==='gps' ? 'GPS' : 'Симуляция';
+
+  if (trackingMode === 'simulation') {
+    document.getElementById('sim-progress-panel').style.display = '';
+    document.getElementById('gps-status-panel').style.display   = 'none';
+    SimEngine.launch(key, allWaypoints, allSegments, segGeoms, simSpeed);
+    showToast('Симуляция запущена','success');
+
+    // Меняем статус всех активных заказов на in_delivery
+    var ordersToUpdate = activeRouteOrders.length > 0
+      ? activeRouteOrders.filter(function(o){ return o.status !== 'completed'; })
+      : (selectedDirectOrder ? [selectedDirectOrder] : []);
+    ordersToUpdate.forEach(function(o) {
+      if (o.status === 'in_progress') {
+        fetch('/api/orders/' + o.id, {
+          method: 'PUT',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ status: 'in_delivery' }),
+        }).then(function() { o.status = 'in_delivery'; }).catch(function(){});
+      }
+    });
+  } else {
+    document.getElementById('sim-progress-panel').style.display = 'none';
+    document.getElementById('gps-status-panel').style.display   = '';
+    var ok = startGps();
+    if (!ok) { stopTracking(); return; }
+    var trackOid = selectedDirectOrder ? selectedDirectOrder.id
+      : (selectedRoute && selectedRoute.waypoints && selectedRoute.waypoints[0]
+         ? selectedRoute.waypoints[0].order_id : null);
+    sendInterval = setInterval(function() {
+      if (lastGpsLat!==null)
+        sendPositionToServer(lastGpsLat, lastGpsLon, trackOid, 'gps', 0, 0, 0, 0, 0, null);
+    }, 4000);
+    showToast('GPS трекинг запущен','success');
+  }
+}
+
+function pauseTracking() {
+  if (!trackingActive) return;
+  trackingPaused = !trackingPaused;
+  var btn = document.getElementById('btn-pause-tracking');
+  if (trackingMode==='simulation' && currentTrackingKey) {
+    SimEngine.pauseOne(currentTrackingKey);
+  }
+  if (trackingPaused) {
+    if (btn) { btn.innerHTML='<i class="bi bi-play-fill me-1"></i>Продолжить'; btn.className='btn btn-success flex-grow-1'; }
+    setBadge('⏸ Пауза','bg-warning text-dark');
+  } else {
+    if (btn) { btn.innerHTML='<i class="bi bi-pause-fill me-1"></i>Пауза'; btn.className='btn btn-warning flex-grow-1'; }
+    setBadge('🟢 Онлайн','bg-success');
+  }
+}
+
+function stopTracking() {
+  _arrivedPoints = {};
+  // Сначала останавливаем активные процессы, потом сбрасываем состояние
+  if (trackingMode==='simulation' && currentTrackingKey) {
+    SimEngine.stopOne(currentTrackingKey);
+  }
+  if (trackingMode==='gps') {
+    stopGps();
+    if (sendInterval) { clearInterval(sendInterval); sendInterval=null; }
+  }
+  trackingActive     = false;
+  trackingPaused     = false;
+  currentTrackingKey = null;
+  fetch('/api/tracking/stop',{method:'DELETE'}).catch(function(){});
+  // UI
+  document.getElementById('btn-start-tracking').style.display = '';
+  document.getElementById('btn-pause-tracking').style.display = 'none';
+  document.getElementById('btn-stop-tracking').style.display  = 'none';
+  document.getElementById('sim-progress-panel').style.display = 'none';
+  document.getElementById('gps-status-panel').style.display   = 'none';
+  document.getElementById('tracking-mode-badge').className    = 'badge bg-secondary ms-auto';
+  document.getElementById('tracking-mode-badge').textContent  = 'Выкл';
+  setBadge('⚫ Офлайн','bg-secondary');
+}
+
+function setBadge(text, cls) {
+  var b = document.getElementById('online-badge');
+  if (b) { b.className='badge fs-6 px-3 '+cls; b.textContent=text; }
+}
+
+// ── Переключение режима GPS/симуляция ────────────────────────
+document.querySelectorAll('input[name="track-mode"]').forEach(function(r) {
+  r.addEventListener('change', function() {
+    var isGps = this.value === 'gps';
+    document.getElementById('sim-settings').style.display = isGps ? 'none' : '';
+    document.getElementById('gps-note').style.display     = isGps ? '' : 'none';
+  });
+});
+
+
+// ════════════════════════════════════════════════════════════
+// ПОСТРОЕНИЕ МАРШРУТА ИЗ ВЫБРАННЫХ ЗАКАЗОВ
+// ════════════════════════════════════════════════════════════
+async function buildRouteFromSelected() {
+  if (!selectedOrderIds.length) {
+    showToast('Выберите хотя бы один заказ', 'warning'); return;
+  }
+  var btn = document.querySelector('[onclick="buildRouteFromSelected()"]');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Строю...'; }
+
+  try {
+    var resp = await fetch('/api/routes/calculate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        order_ids: selectedOrderIds,
+        traffic_level: 0.5,
+        weather_condition: 'clear',
+      }),
+    });
+    var data = await resp.json();
+    if (!resp.ok) { showToast(data.detail || 'Ошибка построения маршрута', 'danger'); return; }
+
+    // Активируем маршрут
+    activeRouteOrders    = data.ordered_orders || [];
+    activeRoutePointIdx  = 0;
+    selectedOrderIds     = [];
+
+    // Загружаем геометрию на карту
+    if (!courierMap) initMap();
+    var wps = data.waypoints || [];
+    allWaypoints = wps.map(function(p, i) {
+      return {
+        lat: p.lat, lon: p.lon, label: p.label || ('Точка '+(i+1)),
+        segDistKm:  data.ga_result && data.ga_result.segments && data.ga_result.segments[i]
+                    ? (data.ga_result.segments[i].distance_km || 0) : 0,
+        segTimeMin: data.ml_prediction && data.ml_prediction.segments && data.ml_prediction.segments[i]
+                    ? (data.ml_prediction.segments[i].predicted_min || 0) : 0,
+      };
+    });
+    allSegments = data.ml_prediction ? data.ml_prediction.segments : [];
+    roadGeom    = data.road_geometry  || null;
+    segGeoms    = data.segment_geoms  || null;
+    currentWpIdx = 0;
+
+    _buildTurnInstructions();
+    renderMap();
+    renderStepsList();
+
+    document.getElementById('steps-list-wrap').style.display = '';
+    document.getElementById('map-bottom-bar').style.display  = '';
+    document.getElementById('nav-controls').style.removeProperty('display');
+    document.getElementById('courier-map-subtitle').textContent =
+      'Маршрут: ' + activeRouteOrders.length + ' точек · ' + data.total_distance_km.toFixed(1) + ' км';
+
+    showRoutePointCard();
+    loadCourierRoutes();
+
+    // Разблокируем кнопку Запустить
+    document.getElementById('btn-start-tracking').disabled = false;
+    document.getElementById('btn-start-tracking').className = 'btn btn-success flex-grow-1';
+
+    var min = Math.round(data.total_predicted_min || 0);
+    showToast('✅ Маршрут построен: ' + activeRouteOrders.length + ' заказов · '
+      + data.total_distance_km.toFixed(1) + ' км · ~' + min + ' мин · Нажмите «Запустить»', 'success');
+  } catch(e) {
+    showToast('Ошибка: ' + e.message, 'danger');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-map-fill me-1"></i>Построить маршрут'; }
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+// УПРАВЛЕНИЕ ТОЧКАМИ МАРШРУТА
+// ════════════════════════════════════════════════════════════
+function showRoutePointCard() {
+  if (!activeRouteOrders.length) {
+    document.getElementById('route-point-card').style.display = 'none';
+    return;
+  }
+  var o   = activeRouteOrders[activeRoutePointIdx];
+  var idx = activeRoutePointIdx;
+  var tot = activeRouteOrders.length;
+  var done= activeRouteOrders.filter(function(x){return x.status==='completed';}).length;
+
+  document.getElementById('route-point-card').style.display  = '';
+  document.getElementById('order-action-card').style.display = 'none';
+  document.getElementById('route-point-num').textContent     = idx + 1;
+  document.getElementById('route-point-title').textContent   = 'Точка ' + (idx+1) + ' из ' + tot;
+  document.getElementById('route-point-progress').textContent= done + ' доставлено из ' + tot;
+  document.getElementById('route-point-addr').textContent    = o.destination_address || '';
+
+  var descEl = document.getElementById('route-point-desc');
+  if (o.cargo_description) {
+    descEl.textContent   = o.cargo_description;
+    descEl.style.display = '';
+  } else { descEl.style.display = 'none'; }
+
+  // Приоритет и комментарий клиента
+  var metaEl     = document.getElementById('route-point-meta');
+  var prioEl     = document.getElementById('route-point-priority');
+  var commentEl  = document.getElementById('route-point-comment');
+  if (metaEl && prioEl && commentEl) {
+    var prioMap = { high: '🔴 Срочный заказ', vip: '⭐ VIP — приоритет', normal: '' };
+    var prioText = prioMap[o.priority] || '';
+    var hasComment = o.client_comment && o.client_comment.trim();
+    if (prioText || hasComment) {
+      metaEl.style.display  = '';
+      prioEl.textContent    = prioText;
+      prioEl.style.display  = prioText ? '' : 'none';
+      commentEl.textContent = hasComment ? '💬 ' + o.client_comment : '';
+      commentEl.style.display = hasComment ? '' : 'none';
+    } else { metaEl.style.display = 'none'; }
+  }
+
+  var isDone = o.status === 'completed';
+  var btn    = document.getElementById('btn-complete-point');
+  if (btn) {
+    btn.disabled  = isDone;
+    btn.innerHTML = isDone
+      ? '<i class="bi bi-check-circle-fill me-1 text-success"></i>Выполнен'
+      : '<i class="bi bi-check-lg me-1"></i>Выполнить заказ';
+    btn.className = isDone ? 'btn btn-outline-success flex-grow-1' : 'btn btn-success flex-grow-1';
+  }
+
+  var prevBtn = document.getElementById('btn-prev-point');
+  var nextBtn = document.getElementById('btn-next-point');
+  if (prevBtn) prevBtn.disabled = idx === 0;
+  if (nextBtn) nextBtn.disabled = idx === tot - 1;
+
+  // Перемещаем маркер курьера на текущую точку
+  // +1 потому что allWaypoints[0] = склад
+  var wpIdx = idx + 1;
+  if (wpIdx < allWaypoints.length) {
+    currentWpIdx = wpIdx;
+    updateMapCourier();
+    if (navMode) updateNavPanel();
+    renderStepsList();
+    // Центрируем карту на точке
+    if (courierMap) courierMap.setView([allWaypoints[wpIdx].lat, allWaypoints[wpIdx].lon], 15, {animate:true});
+  }
+}
+
+function jumpToRoutePoint(idx) {
+  if (idx < 0 || idx >= activeRouteOrders.length) return;
+  activeRoutePointIdx = idx;
+  showRoutePointCard();
+}
+
+function prevRoutePoint() { jumpToRoutePoint(activeRoutePointIdx - 1); }
+function nextRoutePoint() { jumpToRoutePoint(activeRoutePointIdx + 1); }
+
+async function completeRoutePoint(skipConfirm) {
+  var o = activeRouteOrders[activeRoutePointIdx];
+  if (!o) return;
+  await completeRoutePointById(o.id, activeRoutePointIdx, skipConfirm);
+}
+
+// Выполняет конкретный заказ по id и idx — не зависит от глобального activeRoutePointIdx
+async function completeRoutePointById(orderId, orderIdx, skipConfirm) {
+  var o = activeRouteOrders[orderIdx];
+  if (!o || o.status === 'completed') return;
+  if (!skipConfirm && !confirm('Подтвердить доставку заказа #' + orderId + '?')) return;
+
+  var resp = await fetch('/api/orders/' + orderId, {
+    method: 'PUT',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ status: 'completed' }),
+  });
+
+  if (resp.ok) {
+    o.status = 'completed';
+    showToast('✅ Заказ #' + orderId + ' доставлен!', 'success');
+
+    // Переходим к следующей невыполненной точке
+    var nextUndone = activeRouteOrders.findIndex(function(x, i){
+      return i > orderIdx && x.status !== 'completed';
+    });
+    if (nextUndone >= 0) {
+      activeRoutePointIdx = nextUndone;
+    } else {
+      var allDone = activeRouteOrders.every(function(x){ return x.status === 'completed'; });
+      if (allDone) showToast('🎉 Все заказы доставлены!', 'success');
+    }
+
+    showRoutePointCard();
+    loadCourierRoutes();
+  } else {
+    var err = await resp.json().catch(function(){ return {}; });
+    showToast(err.detail || 'Ошибка выполнения заказа', 'danger');
+  }
+}
+
+function finishRoute() {
+  activeRouteOrders   = [];
+  activeRoutePointIdx = 0;
+  selectedOrderIds    = [];
+  _arrivedPoints      = {};
+  document.getElementById('route-point-card').style.display = 'none';
+  stopTracking();
+  loadCourierRoutes();
+  showToast('Маршрут закрыт', 'info');
+}
+
+// Переопределяем filterRoutes — фильтры не нужны в новом UI
+function filterRoutes(status) {
+  routeFilter = status;
+}
+
+// ════════════════════════════════════════════════════════════
+// ДЕЙСТВИЯ С МАРШРУТОМ
+// ════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════
+// ПРЯМЫЕ ЗАКАЗЫ (назначены диспетчером без hub-маршрута)
+// ════════════════════════════════════════════════════════════
+async function selectDirectOrder(orderId) {
+  try {
+    var oResp = await fetch('/api/orders/'+orderId);
+    selectedDirectOrder = await oResp.json();
+    selectedRoute = null;
+    currentWpIdx  = 0;
+
+    var isNew  = selectedDirectOrder.status === 'new';
+    var isInPr = ['in_progress','in_delivery'].indexOf(selectedDirectOrder.status) >= 0;
+
+    // Скрываем route-action-card если есть, показываем order-action-card
+    var rac = document.getElementById('route-action-card');
+    if (rac) rac.style.display = 'none';
+    document.getElementById('order-action-card').style.display = '';
+    document.getElementById('action-order-id').textContent   = '#'+selectedDirectOrder.id;
+    document.getElementById('action-order-addr').textContent = selectedDirectOrder.destination_address;
+    document.getElementById('btn-accept-order').style.display = isNew  ? '' : 'none';
+    document.getElementById('btn-delivered').style.display    = isInPr ? '' : 'none';
+
+    // Маршрут: откуда → куда
+    allWaypoints = [
+      { lat: selectedDirectOrder.origin_lat,      lon: selectedDirectOrder.origin_lon,
+        label: 'Склад: '+selectedDirectOrder.origin_address,
+        segDistKm: selectedDirectOrder.route_distance_km||0,
+        segTimeMin: selectedDirectOrder.predicted_duration_min||0 },
+      { lat: selectedDirectOrder.destination_lat, lon: selectedDirectOrder.destination_lon,
+        label: 'Доставка: '+selectedDirectOrder.destination_address,
+        segDistKm: 0, segTimeMin: 0 },
+    ];
+    allSegments = [{ distance_km: selectedDirectOrder.route_distance_km||0 }];
+    roadGeom = null; segGeoms = null;
+
+    if (!courierMap) initMap();
+    clearMapLayers();
+
+    // OSRM геометрия
+    try {
+      var osrmResp = await fetch(
+        'https://router.project-osrm.org/route/v1/driving/'
+        + selectedDirectOrder.origin_lon+','+selectedDirectOrder.origin_lat
+        + ';'+selectedDirectOrder.destination_lon+','+selectedDirectOrder.destination_lat
+        + '?overview=full&geometries=geojson&steps=false');
+      if (osrmResp.ok) {
+        var osrmData = await osrmResp.json();
+        if (osrmData.code==='Ok'&&osrmData.routes[0]) {
+          roadGeom = osrmData.routes[0].geometry.coordinates.map(function(c){return[c[1],c[0]];});
+          segGeoms = [roadGeom];
+        }
+      }
+    } catch(e) {}
+
+    _buildTurnInstructions();
+    renderMap();
+    renderStepsList();
+    document.getElementById('steps-list-wrap').style.display  = '';
+    document.getElementById('map-bottom-bar').style.display   = '';
+    document.getElementById('nav-controls').style.removeProperty('display');
+    document.getElementById('courier-map-subtitle').textContent = 'Заказ #'+orderId;
+
+    loadCourierRoutes();
+  } catch(e) { console.error('selectDirectOrder:', e); showToast('Ошибка загрузки заказа','danger'); }
+}
+
+async function acceptOrder() {
+  if (!selectedDirectOrder) return;
+  var resp = await fetch('/api/orders/'+selectedDirectOrder.id, {
+    method:'PUT', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ status: 'in_progress' }),
+  });
+  if (resp.ok) {
+    showToast('Заказ #'+selectedDirectOrder.id+' принят!','success');
+    document.getElementById('btn-accept-order').style.display = 'none';
+    document.getElementById('btn-delivered').style.display    = '';
+    selectedDirectOrder.status = 'in_progress';
+    // Автовыбор в select для симуляции
+    loadCourierRoutes();
+  }
+}
+
+async function completeOrder() {
+  if (!selectedDirectOrder||!confirm('Подтвердить доставку заказа #'+selectedDirectOrder.id+'?')) return;
+  var resp = await fetch('/api/orders/'+selectedDirectOrder.id, {
+    method:'PUT', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ status: 'completed' }),
+  });
+  if (resp.ok) {
+    showToast('✅ Заказ #'+selectedDirectOrder.id+' доставлен!','success');
+    stopTracking();
+    selectedDirectOrder = null;
+    allWaypoints = [];
+    document.getElementById('order-action-card').style.display = 'none';
+    document.getElementById('steps-list-wrap').style.display = 'none';
+    document.getElementById('map-bottom-bar').style.display  = 'none';
+    document.getElementById('nav-controls').style.display = 'none';
+    clearMapLayers();
+    document.getElementById('courier-map-subtitle').textContent = 'Выберите заказ';
+    loadCourierRoutes();
+  }
+}
+
+// ── Вспомогательные ──────────────────────────────────────────
+function fmtSec(sec) {
+  sec=Math.round(Math.max(0,sec||0));
+  var h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60;
+  function z(n){return n<10?'0'+n:''+n;}
+  return h>0?h+':'+z(m)+':'+z(s):z(m)+':'+z(s);
+}
+
+// ── Восстановление симуляции из localStorage ─────────────────
+SimEngine.onRestore(function(instances, restoredIds) {
+  if (!restoredIds.length) return;
+  // Берём последнюю восстановленную симуляцию
+  var key  = restoredIds[restoredIds.length - 1];
+  var inst = instances[key];
+  if (!inst) return;
+  var S = inst.getState();
+  if (S.waypoints && S.waypoints.length > 0) {
+    allWaypoints = S.waypoints;
+    allSegments  = S.segments || [];
+    roadGeom     = null;
+    segGeoms     = null;
+    _buildTurnInstructions();
+    renderMap();
+    renderStepsList();
+    document.getElementById('steps-list-wrap').style.display = '';
+    document.getElementById('map-bottom-bar').style.display  = '';
+  }
+  currentTrackingKey = key;
+  trackingActive     = true;
+  trackingMode       = 'simulation';
+  document.getElementById('btn-start-tracking').style.display = 'none';
+  document.getElementById('btn-pause-tracking').style.display = '';
+  document.getElementById('btn-stop-tracking').style.display  = '';
+  document.getElementById('sim-progress-panel').style.display = '';
+  setBadge('🟢 Онлайн', 'bg-success');
+  document.getElementById('tracking-mode-badge').className   = 'badge bg-primary ms-auto';
+  document.getElementById('tracking-mode-badge').textContent = 'Симуляция';
+  showToast('Симуляция восстановлена (ключ: '+key+')','info');
+});
+
+// ── Инициализация ────────────────────────────────────────────
+setSimSpeed(3);
+initMap();
+loadCourierRoutes();
+setInterval(loadCourierRoutes, 20000);
+try { SimEngine.restoreAll(); } catch(e) { console.error(e); }
+
+// ── История заказа ───────────────────────────────────────────
+async function showOrderHistory(orderId) {
+  if (!orderId) return;
+  var modal = new bootstrap.Modal(document.getElementById('courier-history-modal'));
+  document.getElementById('courier-history-title').textContent = 'История заказа #' + orderId;
+  document.getElementById('courier-history-body').innerHTML =
+    '<div class="text-center py-3 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Загрузка...</div>';
+  modal.show();
+  try {
+    var resp = await fetch('/api/analytics/order_history/' + orderId);
+    var rows = resp.ok ? await resp.json() : [];
+    var ACTION_LABELS = { status_changed:'Статус изменён', courier_assigned:'Назначен курьер' };
+    var STATUS_RU = {
+      new:'Новый', in_progress:'Курьер назначен', in_delivery:'Курьер едет',
+      completed:'Доставлен', delayed:'Задержан',
+    };
+    if (!rows.length) {
+      document.getElementById('courier-history-body').innerHTML =
+        '<div class="text-center py-3 text-muted small">История пуста</div>';
+      return;
+    }
+    document.getElementById('courier-history-body').innerHTML = rows.map(function(r, i) {
+      var isLast = i === rows.length - 1;
+      var dt = new Date(r.changed_at);
+      var dtStr = dt.toLocaleDateString('ru-RU', {day:'2-digit', month:'short'})
+                + ' ' + dt.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'});
+      var detail = '';
+      if (r.action === 'status_changed') {
+        detail = (STATUS_RU[r.old_value] || r.old_value || '—')
+               + ' → <strong>' + (STATUS_RU[r.new_value] || r.new_value) + '</strong>';
+      } else { detail = r.comment || ''; }
+      var dotColor = isLast ? '#059669' : '#6366f1';
+      return '<div class="d-flex gap-2 mb-2">'
+        + '<div class="d-flex flex-column align-items-center">'
+        + '<div style="width:10px;height:10px;border-radius:50%;background:'+dotColor+';flex-shrink:0;margin-top:4px"></div>'
+        + (isLast?'':'<div style="width:2px;flex:1;background:#e2e8f0;margin-top:3px"></div>')
+        + '</div>'
+        + '<div class="flex-grow-1 pb-2">'
+        + '<div class="small fw-bold">'+(ACTION_LABELS[r.action]||r.action)+'</div>'
+        + '<div class="small">'+detail+'</div>'
+        + (r.user_name?'<div class="small text-muted">'+r.user_name+'</div>':'')
+        + '<div class="small text-muted">'+dtStr+'</div>'
+        + '</div></div>';
+    }).join('');
+  } catch(e) {
+    document.getElementById('courier-history-body').innerHTML =
+      '<div class="text-center py-3 text-danger small">Ошибка загрузки</div>';
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+// ПЕРЕСТРОЙКА МАРШРУТА НА ЛЕТУ
+// ════════════════════════════════════════════════════════════
+async function rebuildRoute() {
+  // Собираем все невыполненные заказы из текущего маршрута + новые назначенные
+  var currentIds = activeRouteOrders
+    .filter(function(o){ return o.status !== 'completed'; })
+    .map(function(o){ return o.id; });
+
+  if (!currentIds.length) {
+    showToast('Нет невыполненных заказов для перестройки', 'warning'); return;
+  }
+
+  var btn = document.querySelector('[onclick="rebuildRoute()"]');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Строю...'; }
+
+  try {
+    // Останавливаем симуляцию если идёт
+    if (trackingActive) stopTracking();
+
+    var resp = await fetch('/api/routes/calculate', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ order_ids: currentIds, traffic_level:.5, weather_condition:'clear' }),
+    });
+    var data = await resp.json();
+    if (!resp.ok) { showToast(data.detail || 'Ошибка перестройки', 'danger'); return; }
+
+    // Обновляем маршрут
+    activeRouteOrders   = data.ordered_orders || [];
+    activeRoutePointIdx = 0;
+    _arrivedPoints      = {};
+    selectedOrderIds    = [];
+
+    var wps = data.waypoints || [];
+    allWaypoints = wps.map(function(p, i) {
+      return {
+        lat: p.lat, lon: p.lon, label: p.label || ('Точка '+(i+1)),
+        segDistKm:  data.ga_result && data.ga_result.segments && data.ga_result.segments[i]
+                    ? (data.ga_result.segments[i].distance_km || 0) : 0,
+        segTimeMin: data.ml_prediction && data.ml_prediction.segments && data.ml_prediction.segments[i]
+                    ? (data.ml_prediction.segments[i].predicted_min || 0) : 0,
+      };
+    });
+    allSegments  = data.ml_prediction ? data.ml_prediction.segments : [];
+    roadGeom     = data.road_geometry  || null;
+    segGeoms     = data.segment_geoms  || null;
+    currentWpIdx = 0;
+
+    _buildTurnInstructions();
+    renderMap();
+    renderStepsList();
+    showRoutePointCard();
+    loadCourierRoutes();
+
+    document.getElementById('courier-map-subtitle').textContent =
+      'Маршрут перестроен: ' + activeRouteOrders.length + ' точек · ' + data.total_distance_km.toFixed(1) + ' км';
+    showToast('Маршрут перестроен! ' + activeRouteOrders.length + ' точек · '
+      + data.total_distance_km.toFixed(1) + ' км', 'success');
+  } catch(e) {
+    showToast('Ошибка: ' + e.message, 'danger');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Перестроить маршрут'; }
+  }
+}
+
+// Показываем кнопку перестройки если есть активный маршрут
+function updateRebuildBar() {
+  var bar = document.getElementById('rebuild-route-bar');
+  if (bar) bar.style.display = (activeRouteOrders.length > 0) ? '' : 'none!important';
+}
+
+</script>
+{% endblock %}

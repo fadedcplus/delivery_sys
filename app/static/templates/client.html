@@ -1,0 +1,871 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<style>
+#orders-tabs .nav-link {
+  color: var(--ds-muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-size: .85rem;
+  font-weight: 500;
+  padding: 8px 16px;
+  transition: color .15s, border-color .15s;
+}
+#orders-tabs .nav-link:hover { color: #111; }
+#orders-tabs .nav-link.active {
+  color: #111;
+  border-bottom: 2px solid #111;
+  background: transparent;
+}
+#orders-tabs .nav-link .badge {
+  font-weight: 500;
+  min-width: 18px;
+}
+</style>
+{% endblock %}
+
+{% block title %}Мои заказы | DeliverySystem{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4 px-4">
+
+  <!-- Заголовок -->
+  <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
+    <div>
+      <h4 class="fw-bold mb-0">Мои заказы</h4>
+      <small class="text-muted">Добро пожаловать, {{ current_user.full_name }}!</small>
+    </div>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#new-order-modal">
+      <i class="bi bi-plus-circle me-2"></i>Новый заказ
+    </button>
+  </div>
+
+  <!-- Статистика клиента -->
+  <div class="row g-3 mb-4" id="client-stats">
+    <div class="col-6 col-md-3">
+      <div class="stat-card"><div class="stat-icon" style="background:#eff6ff;color:#1d4ed8"><i class="bi bi-box-seam"></i></div>
+        <div><div class="stat-value text-primary" id="cs-total">—</div><div class="stat-label">Всего заказов</div></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat-card"><div class="stat-icon" style="background:#fef9c3;color:#92400e"><i class="bi bi-clock-history"></i></div>
+        <div><div class="stat-value" id="cs-active">—</div><div class="stat-label">Активных</div></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat-card"><div class="stat-icon" style="background:#dcfce7;color:#166534"><i class="bi bi-check-circle"></i></div>
+        <div><div class="stat-value text-success" id="cs-done">—</div><div class="stat-label">Выполнено</div></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat-card"><div class="stat-icon" style="background:#eff6ff;color:#1d4ed8"><i class="bi bi-speedometer2"></i></div>
+        <div><div class="stat-value text-primary" id="cs-avg">—</div><div class="stat-label">Ср. время</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Список заказов + карта трекинга -->
+  <div class="row g-4">
+
+    <!-- Таблица заказов -->
+    <div class="col-lg-6">
+      <div class="ds-card p-0">
+        <!-- Вкладки -->
+        <div class="px-3 pt-3 pb-0 border-bottom">
+          <ul class="nav nav-tabs border-0 gap-1" id="orders-tabs">
+            <li class="nav-item">
+              <button class="nav-link active px-3 py-2" id="tab-active" onclick="switchTab('active')">
+                <i class="bi bi-clock-history me-1"></i>Текущие
+                <span id="badge-active" class="badge bg-primary ms-1" style="font-size:.65rem">0</span>
+              </button>
+            </li>
+            <li class="nav-item">
+              <button class="nav-link px-3 py-2" id="tab-history" onclick="switchTab('history')">
+                <i class="bi bi-archive me-1"></i>История
+                <span id="badge-history" class="badge bg-secondary ms-1" style="font-size:.65rem">0</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+        <div id="client-orders-list" class="p-0">
+          <div class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Загрузка...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Карта трекинга -->
+    <div class="col-lg-6">
+      <div class="ds-card p-0">
+        <div class="tracker-header">
+          <div class="d-flex align-items-center gap-2">
+            <div class="tracker-icon"><i class="bi bi-broadcast"></i></div>
+            <div>
+              <div class="fw-bold">Трекинг доставки</div>
+              <div class="small text-muted" id="track-subtitle">Нажмите «Отследить» на заказе</div>
+            </div>
+          </div>
+          <span id="track-badge" class="sim-badge sim-idle">○ Ожидание</span>
+        </div>
+        <div id="client-map" style="height:320px"></div>
+        <div class="p-3" id="track-info" style="display:none">
+          <div class="sim-progress-bar-wrap mb-2">
+            <div class="sim-progress-bar" id="track-progress-fill" style="background:#1a56db"></div>
+            <div class="sim-progress-label" id="track-progress-pct">0%</div>
+          </div>
+          <div class="sim-metrics">
+            <div class="sim-metric"><div class="sim-metric-val" id="track-dist-done">0</div><div class="sim-metric-lbl">км</div></div>
+            <div class="sim-metric text-muted"><div class="sim-metric-val" id="track-dist-left">0</div><div class="sim-metric-lbl">осталось</div></div>
+            <div class="sim-metric text-primary"><div class="sim-metric-val" id="track-eta">—</div><div class="sim-metric-lbl">ETA</div></div>
+            <div class="sim-metric text-success"><div class="sim-metric-val" id="track-status-val">—</div><div class="sim-metric-lbl">статус</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Модальное: новый заказ -->
+<div class="modal fade" id="new-order-modal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-box-seam me-2 text-primary"></i>Новый заказ</h5>
+        <button class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-12">
+            <div class="alert alert-info py-2 px-3 mb-0 small">
+              <i class="bi bi-building me-1"></i>
+              <strong>Отправление:</strong> со склада DeliverySystem
+              <span id="warehouse-name-hint" class="text-muted"></span>
+            </div>
+            <!-- Скрытые поля склада — заполняются автоматически -->
+            <input type="hidden" id="o-origin-addr" value="Склад DeliverySystem">
+            <input type="hidden" id="o-origin-lat" value="51.1801">
+            <input type="hidden" id="o-origin-lon" value="71.4460">
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-semibold">Адрес доставки <span class="text-danger">*</span></label>
+            <input type="text" id="o-dest-addr" class="form-control" placeholder="Введите адрес или нажмите на карте">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Что везём <span class="text-muted small">(необязательно)</span></label>
+            <input type="text" id="o-cargo-desc" class="form-control" placeholder="Например: ноутбук, одежда, продукты...">
+            <div class="d-flex gap-2 mt-1">
+              <input type="number" id="o-dest-lat" class="form-control form-control-sm" placeholder="Широта" step="0.0001">
+              <input type="number" id="o-dest-lon" class="form-control form-control-sm" placeholder="Долгота" step="0.0001">
+            </div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Вес (кг)</label>
+            <input type="number" id="o-weight" class="form-control" value="5" min="0.1">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Тип груза</label>
+            <select id="o-cargo-type" class="form-select">
+              <option value="standard">Стандартный</option>
+              <option value="fragile">Хрупкий</option>
+              <option value="perishable">Скоропортящийся</option>
+              <option value="oversized">Крупногабаритный</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Приоритет доставки</label>
+            <select id="o-priority" class="form-select">
+              <option value="normal">Обычный</option>
+              <option value="high">Срочный (+50%)</option>
+              <option value="vip">VIP — первым в маршруте</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Комментарий курьеру</label>
+            <input type="text" id="o-client-comment" class="form-control" placeholder="Например: позвоните за 10 минут, код домофона 123">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Желаемое время доставки</label>
+            <input type="datetime-local" id="o-desired-time" class="form-control">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Приоритет</label>
+            <select id="o-priority" class="form-select">
+              <option value="normal">Обычный</option>
+              <option value="high">⚡ Срочный (+50% быстрее в маршруте)</option>
+              <option value="vip">🌟 VIP (всегда первым)</option>
+            </select>
+            <div class="form-text small text-muted">
+              <i class="bi bi-clock me-1"></i>Минимум завтра · 08:00–20:00
+            </div>
+          </div>
+          <!-- Мини-карта -->
+          <div class="col-12">
+            <label class="form-label small text-muted">Или нажмите на карте — выберите точку доставки</label>
+            <div id="order-pick-map" style="height:220px;border-radius:8px;overflow:hidden"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+        <button class="btn btn-primary" id="btn-create-client-order">
+          <i class="bi bi-send me-1"></i>Отправить заказ
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Модал истории заказа -->
+<div class="modal fade" id="history-modal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="history-modal-title">
+          <i class="bi bi-clock-history me-2 text-primary"></i>История заказа
+        </h5>
+        <button class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div id="history-timeline" style="min-height:100px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Модал: оценка доставки -->
+<div class="modal fade" id="confirm-modal" tabindex="-1">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Оценить доставку</h5>
+        <button class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body text-center">
+        <p class="text-muted small mb-3">Как прошла доставка заказа <span id="confirm-order-id">#—</span>?</p>
+        <div class="d-flex justify-content-center gap-2 mb-3" id="star-btns">
+          <button onclick="setRating(1)" class="star-btn btn btn-outline-secondary btn-sm" data-r="1">⭐</button>
+          <button onclick="setRating(2)" class="star-btn btn btn-outline-secondary btn-sm" data-r="2">⭐⭐</button>
+          <button onclick="setRating(3)" class="star-btn btn btn-outline-secondary btn-sm" data-r="3">⭐⭐⭐</button>
+          <button onclick="setRating(4)" class="star-btn btn btn-outline-secondary btn-sm" data-r="4">⭐⭐⭐⭐</button>
+          <button onclick="setRating(5)" class="star-btn btn btn-success btn-sm" data-r="5">⭐⭐⭐⭐⭐</button>
+        </div>
+        <textarea id="confirm-comment" class="form-control form-control-sm" rows="2"
+                  placeholder="Комментарий (необязательно)"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+        <button class="btn btn-success" onclick="submitConfirm()">
+          <i class="bi bi-check-lg me-1"></i>Отправить
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+
+var trackMap    = null;
+var trackLayers = { route: null, covered: null, courier: null, wps: [] };
+var pickMap     = null;
+var pickClickCount = 0;
+var pickOrigin  = null;
+var pickDest    = null;
+
+// ── Инициализация карты клиента ─────────────────────────
+function initClientMap() {
+  if (trackMap) return;
+  trackMap = L.map('client-map').setView([51.18, 71.45], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { attribution:'© OpenStreetMap', maxZoom:19 }).addTo(trackMap);
+}
+
+function initPickMap() {
+  if (pickMap) return;
+  pickMap = L.map('order-pick-map').setView([51.18, 71.45], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { attribution:'© OpenStreetMap', maxZoom:19 }).addTo(pickMap);
+
+  var pinD = null;
+  pickMap.on('click', function(e) {
+    var lat = e.latlng.lat, lon = e.latlng.lng;
+    if (pinD) pickMap.removeLayer(pinD);
+    pinD = L.marker([lat, lon], { icon: L.divIcon({ className:'', iconSize:[20,20], iconAnchor:[10,20],
+      html:'<div style="width:20px;height:20px;background:#dc2626;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid white"></div>' }) }).addTo(pickMap);
+    document.getElementById('o-dest-lat').value = lat.toFixed(6);
+    document.getElementById('o-dest-lon').value = lon.toFixed(6);
+    // Обратный геокодинг
+    document.getElementById('o-dest-addr').value = lat.toFixed(4)+', '+lon.toFixed(4);
+    fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat='+lat+'&lon='+lon+'&accept-language=ru')
+      .then(function(r){ return r.json(); })
+      .then(function(d) {
+        if (d && d.address) {
+          var a = d.address;
+          var parts = [a.road, a.house_number, a.suburb || a.city_district].filter(Boolean);
+          if (parts.length) document.getElementById('o-dest-addr').value = parts.join(', ');
+        }
+      }).catch(function(){});
+  });
+
+  // Геокодер на поле адреса доставки
+  var destMarkerRef = { value: null };
+  initGeocoder('o-dest-addr', 'o-dest-lat', 'o-dest-lon',
+    { get: function(){ return pickMap; } },
+    destMarkerRef,
+    {
+      onSelect: function(lat, lon, addr) {
+        document.getElementById('o-dest-lat').value = lat.toFixed(6);
+        document.getElementById('o-dest-lon').value = lon.toFixed(6);
+        if (destMarkerRef.value) {
+          pinD = destMarkerRef.value;
+        }
+      }
+    }
+  );
+}
+
+document.getElementById('new-order-modal').addEventListener('shown.bs.modal', function() {
+  // Устанавливаем минимальную дату — завтра 08:00
+  var tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(8, 0, 0, 0);
+  var pad = function(n){ return n < 10 ? '0'+n : n; };
+  var minVal = tomorrow.getFullYear()+'-'+pad(tomorrow.getMonth()+1)+'-'+pad(tomorrow.getDate())
+             + 'T'+pad(tomorrow.getHours())+':00';
+  var dtInput = document.getElementById('o-desired-time');
+  dtInput.min = minVal;
+  if (!dtInput.value) dtInput.value = minVal;
+
+  setTimeout(function() {
+    if (!pickMap) initPickMap();
+    else pickMap.invalidateSize();
+  }, 200);
+});
+
+// ── Загрузка заказов ────────────────────────────────────
+// ════════════════════════════════════════════════
+// ВКЛАДКИ: ТЕКУЩИЕ / ИСТОРИЯ
+// ════════════════════════════════════════════════
+var _currentTab = 'active';
+var _allOrders  = [];
+
+function switchTab(tab) {
+  _currentTab = tab;
+  var ta = document.getElementById('tab-active');
+  var th = document.getElementById('tab-history');
+  if (ta) ta.classList.toggle('active', tab === 'active');
+  if (th) th.classList.toggle('active', tab === 'history');
+  renderOrderList();
+}
+
+function renderOrderList() {
+  var list = document.getElementById('client-orders-list');
+  if (!list) return;
+
+  var activeOrders = _allOrders.filter(function(o) {
+    if (['new','in_progress','in_delivery','delayed'].indexOf(o.status) >= 0) return true;
+    if (o.status === 'completed' && !o.client_confirmed) return true;
+    return false;
+  });
+  var historyOrders = _allOrders.filter(function(o) {
+    return o.status === 'completed' && o.client_confirmed;
+  });
+
+  var ba = document.getElementById('badge-active');
+  var bh = document.getElementById('badge-history');
+  if (ba) { ba.textContent = activeOrders.length;  ba.style.display = activeOrders.length  ? '' : 'none'; }
+  if (bh) { bh.textContent = historyOrders.length; bh.style.display = historyOrders.length ? '' : 'none'; }
+
+  var toShow = _currentTab === 'active' ? activeOrders : historyOrders;
+
+  if (!_allOrders.length) {
+    list.innerHTML = '<div class="text-center py-5">'
+      + '<div style="font-size:2.5rem;margin-bottom:16px">📦</div>'
+      + '<div class="fw-500 mb-2" style="font-size:16px;color:#111">Добро пожаловать в DeliverySystem</div>'
+      + '<div class="text-muted small mb-3" style="max-width:320px;margin:0 auto">Создайте первый заказ — укажите адрес доставки, '
+      + 'и система автоматически построит оптимальный маршрут по улицам Астаны.</div>'
+      + '<button class="btn btn-primary" onclick="document.getElementById(&quot;btn-new-order&quot;).click()">'
+      + 'Создать первый заказ →</button></div>';
+    return;
+  }
+
+  if (!toShow.length) {
+    list.innerHTML = _currentTab === 'active'
+      ? '<div class="text-center py-4 text-muted small">'
+        + '<i class="bi bi-check-circle-fill text-success" style="font-size:2rem;opacity:.6"></i>'
+        + '<div class="mt-2 fw-500">Нет активных заказов</div><div>Все доставлено!</div></div>'
+      : '<div class="text-center py-4 text-muted small">'
+        + '<i class="bi bi-archive" style="font-size:2rem;opacity:.3"></i>'
+        + '<div class="mt-2 fw-500">История пуста</div>'
+        + '<div>Подтверждённые заказы появятся здесь</div></div>';
+    return;
+  }
+
+  list.innerHTML = toShow.map(renderOrderCard).join('');
+}
+
+function renderOrderCard(o) {
+  var statusColors = { new:'#64748b', in_progress:'#1d4ed8', in_delivery:'#059669', completed:'#16a34a', delayed:'#dc2626' };
+  var statusLabels = { new:'Принят', in_progress:'Курьер назначен', in_delivery:'Курьер едет', completed:'Доставлен', delayed:'Задержка' };
+  var statusIcons  = { new:'bi-clock', in_progress:'bi-person-check', in_delivery:'bi-bicycle', completed:'bi-check-circle-fill', delayed:'bi-exclamation-triangle-fill' };
+  var color    = statusColors[o.status] || '#64748b';
+  var label    = statusLabels[o.status] || o.status;
+  var icon     = statusIcons[o.status]  || 'bi-circle';
+  var pred     = o.predicted_duration_min ? formatMinutes(o.predicted_duration_min) : '—';
+  var date     = new Date(o.created_at).toLocaleDateString('ru-RU', {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+  var canTrack = o.status === 'in_progress' || o.status === 'in_delivery';
+  var isNew    = o.status === 'new';
+
+  var etaStr = '';
+  if (o.eta_minutes && (o.status === 'in_progress' || o.status === 'in_delivery')) {
+    var baseTime = o.started_at ? new Date(o.started_at).getTime() : Date.now();
+    var etaTime  = new Date(baseTime + o.eta_minutes * 60000);
+    etaStr = etaTime > Date.now()
+      ? 'Ориентировочно в ' + etaTime.toLocaleTimeString('ru-RU', {hour:'2-digit',minute:'2-digit'})
+      : 'Прибывает в ближайшее время';
+  }
+
+  var stepIdxMap = {new:0, in_progress:1, in_delivery:2, completed:3, delayed:2};
+  var stepIdx    = stepIdxMap[o.status] !== undefined ? stepIdxMap[o.status] : 0;
+  var stepsHtml  = '<div class="order-steps mt-2">'
+    + ['Принят','Курьер назначен','Курьер едет','Доставлен'].map(function(lbl, i) {
+        var isDone = i < stepIdx || o.status === 'completed';
+        var isCur  = i === stepIdx && o.status !== 'completed';
+        return '<div class="order-step' + (isDone?' done':isCur?' current':'') + '">'
+          + '<div class="step-dot"></div><div class="step-label">' + lbl + '</div></div>';
+      }).join('') + '</div>';
+
+  return '<div class="client-order-item" style="border-left:4px solid '+color+'">'
+    + '<div class="d-flex justify-content-between align-items-start">'
+    + '<div><div class="small fw-bold" style="color:'+color+'">'
+    + '<i class="bi '+icon+' me-1"></i>#'+o.id+'</div>'
+    + '<div class="small text-muted">'+date+'</div></div>'
+    + '<span class="status-badge" style="background:'+color+'22;color:'+color+'">'+label+'</span>'
+    + '</div>'
+    + '<div class="mt-1">'
+    + '<div class="small text-truncate"><i class="bi bi-geo-alt text-primary me-1"></i>'+o.origin_address+'</div>'
+    + '<div class="small text-muted text-truncate"><i class="bi bi-geo text-danger me-1"></i>'+o.destination_address+'</div>'
+    + (o.cargo_description ? '<div class="small text-muted mt-1"><i class="bi bi-box me-1"></i>'+o.cargo_description+'</div>' : '')
+    + '</div>'
+    + (etaStr ? '<div class="small text-success fw-semibold mt-1"><i class="bi bi-clock-fill me-1"></i>'+etaStr+'</div>' : '')
+    + stepsHtml
+    + '<div class="d-flex align-items-center justify-content-between mt-2">'
+    + '<div class="small text-muted">⏱ Прогноз: <strong>'+pred+'</strong>'
+    + (o.route_distance_km ? ' · 📏 '+o.route_distance_km.toFixed(1)+' км' : '')+'</div></div>'
+    + (canTrack
+        ? '<button class="btn btn-sm btn-primary w-100 mt-2" onclick="trackOrder('+o.id+')">'
+        + '<i class="bi bi-geo-alt-fill me-1"></i>Отследить на карте</button>' : '')
+    + '<button class="btn btn-sm btn-outline-secondary w-100 mt-1" onclick="showHistory('+o.id+')">'
+    + '<i class="bi bi-clock-history me-1"></i>История заказа</button>'
+    + (o.status === 'completed' && !o.client_confirmed
+        ? '<button class="btn btn-sm btn-success w-100 mt-1" onclick="confirmDelivery('+o.id+')">'
+        + '<i class="bi bi-check-circle me-1"></i>Подтвердить получение</button>' : '')
+    + (o.status === 'completed' && o.client_confirmed && !o.client_rating
+        ? '<div class="d-flex gap-1 mt-1 justify-content-center">'
+        + [1,2,3,4,5].map(function(s){ return '<button class="btn btn-sm btn-link p-0" onclick="rateOrder('+o.id+','+s+')" style="font-size:1.2rem">⭐</button>'; }).join('')
+        + '<span class="small text-muted align-self-center ms-1">Оценить</span></div>' : '')
+    + (o.client_rating ? '<div class="text-center small text-muted mt-1">'+'⭐'.repeat(o.client_rating)+' ваша оценка</div>' : '')
+    + (o.status === 'completed'
+        ? '<button class="btn btn-sm btn-outline-primary w-100 mt-1" onclick="repeatOrder('+o.id+')">'
+        + '<i class="bi bi-arrow-repeat me-1"></i>Повторить заказ</button>' : '')
+    + (isNew
+        ? '<div class="alert alert-info py-1 px-2 mt-2 mb-0 small">'
+        + '<i class="bi bi-info-circle me-1"></i>Ожидаем назначения курьера диспетчером</div>' : '')
+    + '</div>';
+}
+
+async function loadOrders() {
+  try {
+    var resp   = await fetch('/api/orders/?limit=100');
+    _allOrders = await resp.json();
+    _allOrders.sort(function(a, b) {
+      var act = ['new','in_progress','in_delivery'];
+      var aA  = act.indexOf(a.status) >= 0 ? 1 : 0;
+      var bA  = act.indexOf(b.status) >= 0 ? 1 : 0;
+      if (aA !== bA) return bA - aA;
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
+    var orders     = _allOrders;
+    var total      = orders.length;
+    var activeStatuses = ['new','in_progress','in_delivery'];
+    var active     = orders.filter(function(o){ return activeStatuses.indexOf(o.status) >= 0; }).length;
+    var unconfirmed= orders.filter(function(o){ return o.status==='completed' && !o.client_confirmed; }).length;
+    var done       = orders.filter(function(o){ return o.status==='completed'; }).length;
+    var avgMin     = orders.filter(function(o){ return o.actual_duration_min; })
+                    .reduce(function(s,o){ return s+o.actual_duration_min; }, 0) / Math.max(1, done);
+    document.getElementById('cs-total').textContent  = total;
+    document.getElementById('cs-active').textContent = active + unconfirmed;
+    document.getElementById('cs-done').textContent   = done;
+    document.getElementById('cs-avg').textContent    = done > 0 ? formatMinutes(avgMin) : '—';
+    renderOrderList();
+  } catch(e) {
+    console.error('loadOrders error:', e);
+    var list = document.getElementById('client-orders-list');
+    if (list) list.innerHTML = '<div class="text-center py-4 text-danger small">'
+      + '<i class="bi bi-exclamation-triangle me-1"></i>Ошибка загрузки: ' + e.message + '</div>';
+  }
+}
+
+// Псевдоним для совместимости с вызовами loadClientOrders()
+async function loadClientOrders() { return loadOrders(); }
+
+
+async function confirmDelivery(orderId) {
+  if (!confirm('Подтвердите что получили заказ #' + orderId)) return;
+  var resp = await fetch('/api/orders/' + orderId, {
+    method: 'PUT', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ client_confirmed: true }),
+  });
+  if (resp.ok) {
+    showToast('Получение подтверждено! Оцените доставку.', 'success');
+    loadOrders();
+  }
+}
+
+async function rateOrder(orderId, stars) {
+  var resp = await fetch('/api/orders/' + orderId, {
+    method: 'PUT', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ client_rating: stars }),
+  });
+  if (resp.ok) {
+    showToast('Спасибо за оценку! ' + '⭐'.repeat(stars), 'success');
+    loadOrders();
+  }
+}
+
+// ── Повторить заказ ─────────────────────────────────────
+async function repeatOrder(orderId) {
+  try {
+    var resp = await fetch('/api/orders/' + orderId);
+    var o    = await resp.json();
+    // Заполняем форму данными предыдущего заказа
+    document.getElementById('o-dest-addr').value = o.destination_address || '';
+    document.getElementById('o-dest-lat').value  = o.destination_lat     || '';
+    document.getElementById('o-dest-lon').value  = o.destination_lon     || '';
+    if (document.getElementById('o-cargo-desc'))
+      document.getElementById('o-cargo-desc').value = o.cargo_description || '';
+    if (document.getElementById('o-weight'))
+      document.getElementById('o-weight').value = o.cargo_weight || 1;
+    if (document.getElementById('o-cargo-type'))
+      document.getElementById('o-cargo-type').value = o.cargo_type || 'standard';
+    // Открываем форму заказа
+    document.getElementById('btn-new-order').click();
+    showToast('Данные предыдущего заказа заполнены', 'info');
+  } catch(e) { showToast('Ошибка загрузки заказа', 'danger'); }
+}
+
+// ── Отслеживание заказа ─────────────────────────────────
+var trackOrderId    = null;
+var trackPollTimer  = null;
+
+async function trackOrder(orderId) {
+  if (!trackMap) initClientMap();
+  trackOrderId = orderId;
+
+  if (trackPollTimer) { clearInterval(trackPollTimer); trackPollTimer = null; }
+
+  try {
+    var oResp = await fetch('/api/orders/'+orderId);
+    if (!oResp.ok) { showToast('Ошибка загрузки заказа','danger'); return; }
+    var order = await oResp.json();
+
+    [trackLayers.route,trackLayers.covered].forEach(function(l){if(l)trackMap.removeLayer(l);});
+    trackLayers.wps.forEach(function(m){trackMap.removeLayer(m);});
+    if (trackLayers.courier) trackMap.removeLayer(trackLayers.courier);
+    trackLayers.wps = [];
+
+    var oLat = order.origin_lat,      oLon = order.origin_lon;
+    var dLat = order.destination_lat, dLon = order.destination_lon;
+
+    // Геометрия маршрута через OSRM
+    var line = [[oLat, oLon], [dLat, dLon]];
+    try {
+      var osrmResp = await fetch(
+        'https://router.project-osrm.org/route/v1/driving/'
+        + oLon+','+oLat+';'+dLon+','+dLat
+        + '?overview=full&geometries=geojson&steps=false');
+      if (osrmResp.ok) {
+        var osrmData = await osrmResp.json();
+        if (osrmData.code === 'Ok' && osrmData.routes[0])
+          line = osrmData.routes[0].geometry.coordinates.map(function(c){return[c[1],c[0]];});
+      }
+    } catch(osrmErr) {}
+
+    trackLayers.route = L.polyline(line,{color:'#1a56db',weight:4,opacity:.6,dashArray:'8 5'}).addTo(trackMap);
+
+    var mkO = L.marker([oLat,oLon],{icon:L.divIcon({className:'',iconSize:[18,18],iconAnchor:[9,18],
+      html:'<div style="width:18px;height:18px;background:#059669;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid white"></div>',
+    })}).bindPopup('Склад').addTo(trackMap);
+    var mkD = L.marker([dLat,dLon],{icon:L.divIcon({className:'',iconSize:[18,18],iconAnchor:[9,18],
+      html:'<div style="width:18px;height:18px;background:#dc2626;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid white"></div>',
+    })}).bindPopup('Доставка').addTo(trackMap);
+    trackLayers.wps = [mkO, mkD];
+
+    trackMap.fitBounds(L.latLngBounds(line),{padding:[30,30]});
+
+    document.getElementById('track-subtitle').textContent = 'Заказ #'+orderId+' — отслеживание';
+    document.getElementById('track-badge').className = 'sim-badge sim-active';
+    document.getElementById('track-badge').innerHTML = '● Live';
+    document.getElementById('track-info').style.display = '';
+    showToast('Отслеживание заказа #'+orderId+' запущено','success');
+
+    trackLayers.courier = L.marker([oLat,oLon],{icon:L.divIcon({className:'',iconSize:[36,36],iconAnchor:[18,18],
+      html:'<div class="courier-marker-pulse"><div class="courier-marker-inner"><i class="bi bi-truck-front-fill"></i></div></div>'}),
+      zIndexOffset:1000}).addTo(trackMap);
+
+    connectClientTrackingWS(orderId);
+  } catch(e) {
+    showToast('Ошибка загрузки заказа','danger');
+  }
+}
+
+function applyClientPosition(pos) {
+  if (!pos.active) {
+    document.getElementById('track-badge').className = 'sim-badge sim-idle';
+    document.getElementById('track-badge').innerHTML = '○ Офлайн';
+    document.getElementById('track-status-val').textContent = 'Ожидание';
+    return;
+  }
+  if (trackLayers.courier) trackLayers.courier.setLatLng([pos.lat, pos.lon]);
+
+  var pct = pos.progress ? Math.round(pos.progress*100) : 0;
+  var bar = document.getElementById('track-progress-fill');
+  var lbl = document.getElementById('track-progress-pct');
+  if (bar) bar.style.width = pct+'%';
+  if (lbl) lbl.textContent = pct+'%';
+
+  document.getElementById('track-dist-done').textContent = pos.dist_done ? pos.dist_done.toFixed(2) : '—';
+  document.getElementById('track-dist-left').textContent = pos.dist_left ? pos.dist_left.toFixed(2) : '—';
+  document.getElementById('track-eta').textContent = pos.eta_sec ? fmtClientSec(pos.eta_sec) : '—';
+  document.getElementById('track-status-val').textContent = pos.mode === 'gps' ? 'GPS' : 'В пути';
+  document.getElementById('track-badge').className = 'sim-badge sim-active';
+  document.getElementById('track-badge').innerHTML = '● ' + (pos.mode==='gps'?'GPS Live':'Симуляция');
+
+  if (trackMap && !trackMap.getBounds().contains([pos.lat, pos.lon]))
+    trackMap.panTo([pos.lat, pos.lon], {animate: true});
+}
+
+var _clientWS = null;
+
+function connectClientTrackingWS(orderId) {
+  if (_clientWS) { _clientWS.close(); _clientWS = null; }
+
+  var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  var ws = new WebSocket(proto + '//' + location.host + '/api/tracking/ws');
+  _clientWS = ws;
+
+  ws.onopen = function() {
+    fetch('/api/tracking/position/'+orderId).then(function(r){ return r.json(); })
+      .then(applyClientPosition).catch(function(){});
+  };
+
+  ws.onmessage = function(evt) {
+    var msg; try { msg = JSON.parse(evt.data); } catch(e) { return; }
+    if (msg.type === 'init') {
+      msg.positions.forEach(function(p) { if (p.order_id == orderId) applyClientPosition(p); });
+    } else if (msg.type === 'position_update') {
+      if (msg.position.order_id == orderId) applyClientPosition(msg.position);
+    }
+  };
+
+  ws.onclose = function() {
+    if (trackPollTimer) clearInterval(trackPollTimer);
+    trackPollTimer = setInterval(function() {
+      fetch('/api/tracking/position/'+orderId).then(function(r){ return r.json(); })
+        .then(applyClientPosition).catch(function(){});
+    }, 4000);
+  };
+
+  ws.onerror = function() { ws.close(); };
+  setInterval(function() { if (ws.readyState === 1) ws.send('ping'); }, 25000);
+}
+
+function fmtClientSec(sec) {
+  sec=Math.round(Math.max(0,sec||0));
+  var h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60;
+  function z(n){return n<10?'0'+n:''+n;}
+  return h>0?h+':'+z(m)+':'+z(s):z(m)+':'+z(s);
+}
+
+// ── Загрузка данных склада ───────────────────────────────
+var warehouseData = null;
+async function loadWarehouse() {
+  try {
+    var r = await fetch('/api/warehouses/');
+    var list = await r.json();
+    if (list && list.length > 0) {
+      warehouseData = list[0];
+      document.getElementById('o-origin-addr').value = warehouseData.name || 'Склад DeliverySystem';
+      document.getElementById('o-origin-lat').value  = warehouseData.lat;
+      document.getElementById('o-origin-lon').value  = warehouseData.lon;
+      var hint = document.getElementById('warehouse-name-hint');
+      if (hint) hint.textContent = ' — ' + warehouseData.name;
+    }
+  } catch(e) {}
+}
+
+// ── Создание заказа ─────────────────────────────────────
+document.getElementById('btn-create-client-order').addEventListener('click', async function() {
+  var oLat  = parseFloat(document.getElementById('o-origin-lat').value);
+  var oLon  = parseFloat(document.getElementById('o-origin-lon').value);
+  var dLat  = parseFloat(document.getElementById('o-dest-lat').value);
+  var dLon  = parseFloat(document.getElementById('o-dest-lon').value);
+  var oAddr = document.getElementById('o-origin-addr').value.trim();
+  // Валидация координат перед отправкой
+  if (!dLat || !dLon || isNaN(dLat) || isNaN(dLon)) {
+    showToast('Выберите адрес доставки на карте или введите адрес и подождите геокодинга', 'warning');
+    document.getElementById('o-dest-addr').focus();
+    return;
+  }
+  var dAddr = document.getElementById('o-dest-addr').value.trim();
+
+  if (isNaN(dLat) || isNaN(dLon)) {
+    showToast('Укажите точку доставки на карте или введите координаты', 'danger'); return;
+  }
+
+  // Валидация даты доставки
+  var dtVal = document.getElementById('o-desired-time').value;
+  if (dtVal) {
+    var dt = new Date(dtVal);
+    var now = new Date();
+    var tomorrow = new Date(now); tomorrow.setDate(tomorrow.getDate()+1); tomorrow.setHours(0,0,0,0);
+    if (dt < tomorrow) { showToast('Доставка возможна минимум завтра', 'danger'); return; }
+    if (dt.getHours() < 8) { showToast('Время доставки не раньше 08:00', 'danger'); return; }
+    if (dt.getHours() >= 20) { showToast('Время доставки не позже 20:00', 'danger'); return; }
+  }
+
+  showLoader('Создание заказа...');
+  try {
+    var resp = await fetch('/api/orders/', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        origin_address:      oAddr || oLat.toFixed(4)+', '+oLon.toFixed(4),
+        destination_address: dAddr || dLat.toFixed(4)+', '+dLon.toFixed(4),
+        origin_lat: oLat, origin_lon: oLon,
+        destination_lat: dLat, destination_lon: dLon,
+        cargo_weight: parseFloat(document.getElementById('o-weight').value) || 1,
+        cargo_type:        document.getElementById('o-cargo-type').value,
+        cargo_description: document.getElementById('o-cargo-desc').value.trim() || null,
+        priority:          document.getElementById('o-priority').value || 'normal',
+        client_comment:    document.getElementById('o-client-comment') ? document.getElementById('o-client-comment').value.trim() || null : null,
+        priority:          document.getElementById('o-priority') ? document.getElementById('o-priority').value : 'normal',
+        desired_delivery_time: document.getElementById('o-desired-time').value || null,
+      }),
+    });
+    hideLoader();
+    if (resp.ok) {
+      var o = await resp.json();
+      bootstrap.Modal.getInstance(document.getElementById('new-order-modal')).hide();
+      showToast('Заказ #'+o.id+' создан! Ожидайте назначения курьера.', 'success');
+      loadClientOrders();
+    } else {
+      var e = await resp.json();
+      showToast(e.detail || 'Ошибка создания заказа', 'danger');
+    }
+  } catch(ex) { hideLoader(); showToast('Ошибка: '+ex.message, 'danger'); }
+});
+
+initClientMap();
+loadClientOrders();
+loadWarehouse();
+setInterval(loadClientOrders, 30000);
+
+async function showHistory(orderId) {
+  var modal = new bootstrap.Modal(document.getElementById('history-modal'));
+  document.getElementById('history-modal-title').textContent = 'История заказа #' + orderId;
+  document.getElementById('history-timeline').innerHTML =
+    '<div class="text-center py-3 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Загрузка...</div>';
+  modal.show();
+  try {
+    var resp = await fetch('/api/analytics/order_history/' + orderId);
+    var rows = resp.ok ? await resp.json() : [];
+    var ACTION_LABELS = {
+      status_changed:   'Статус изменён',
+      courier_assigned: 'Назначен курьер',
+    };
+    var STATUS_RU = {
+      new:'Новый', in_progress:'В работе', in_delivery:'Курьер едет',
+      completed:'Доставлен', delayed:'Задержан',
+    };
+    if (!rows.length) {
+      document.getElementById('history-timeline').innerHTML =
+        '<div class="text-center py-3 text-muted small">История пуста</div>';
+      return;
+    }
+    document.getElementById('history-timeline').innerHTML = rows.map(function(r, i) {
+      var isLast = i === rows.length - 1;
+      var dt = new Date(r.changed_at);
+      var dtStr = dt.toLocaleDateString('ru-RU', {day:'2-digit', month:'short'})
+                + ' ' + dt.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'});
+      var actionLabel = ACTION_LABELS[r.action] || r.action;
+      var detail = '';
+      if (r.action === 'status_changed') {
+        var from = STATUS_RU[r.old_value] || r.old_value || '—';
+        var to   = STATUS_RU[r.new_value] || r.new_value || '—';
+        detail   = '<span class="text-muted">' + from + '</span>'
+                 + ' <i class="bi bi-arrow-right mx-1"></i>'
+                 + '<strong>' + to + '</strong>';
+      } else if (r.action === 'courier_assigned') {
+        detail = r.comment || '';
+      }
+      var dotColor = isLast ? '#059669' : '#6366f1';
+      return '<div class="d-flex gap-3 mb-3">'
+        + '<div class="d-flex flex-column align-items-center">'
+        + '<div style="width:12px;height:12px;border-radius:50%;background:' + dotColor
+        + ';flex-shrink:0;margin-top:3px"></div>'
+        + (isLast ? '' : '<div style="width:2px;flex:1;background:#e2e8f0;margin-top:4px"></div>')
+        + '</div>'
+        + '<div class="flex-grow-1 pb-2">'
+        + '<div class="small fw-bold">' + actionLabel + '</div>'
+        + '<div class="small">' + detail + '</div>'
+        + (r.user_name ? '<div class="small text-muted">' + r.user_name + '</div>' : '')
+        + '<div class="small text-muted">' + dtStr + '</div>'
+        + '</div></div>';
+    }).join('');
+  } catch(e) {
+    document.getElementById('history-timeline').innerHTML =
+      '<div class="text-center py-3 text-danger small">Ошибка загрузки</div>';
+  }
+}
+
+// ── Оценка доставки ──────────────────────────────────────
+var _confirmOrderId = null;
+var _confirmRating  = 5;
+
+function showConfirmModal(orderId) {
+  _confirmOrderId = orderId;
+  _confirmRating  = 5;
+  document.getElementById('confirm-order-id').textContent = '#' + orderId;
+  document.getElementById('confirm-comment').value = '';
+  setRating(5);
+  new bootstrap.Modal(document.getElementById('confirm-modal')).show();
+}
+
+function setRating(r) {
+  _confirmRating = r;
+  document.querySelectorAll('.star-btn').forEach(function(btn) {
+    var br = parseInt(btn.getAttribute('data-r'));
+    btn.className = br === r ? 'star-btn btn btn-success btn-sm' : 'star-btn btn btn-outline-secondary btn-sm';
+  });
+}
+
+async function submitConfirm() {
+  if (!_confirmOrderId) return;
+  var comment = document.getElementById('confirm-comment').value.trim();
+  var url = '/api/orders/' + _confirmOrderId + '/confirm?rating=' + _confirmRating
+          + (comment ? '&comment=' + encodeURIComponent(comment) : '');
+  var resp = await fetch(url, { method: 'POST' });
+  if (resp.ok) {
+    bootstrap.Modal.getInstance(document.getElementById('confirm-modal')).hide();
+    showToast('Спасибо за оценку! ' + '⭐'.repeat(_confirmRating), 'success');
+    loadOrders();
+  } else {
+    showToast('Ошибка отправки', 'danger');
+  }
+}
+
+</script>
+{% endblock %}

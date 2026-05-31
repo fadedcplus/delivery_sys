@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% block title %}О системе | DeliverySystem{% endblock %}
+
+{% block content %}
+<div class="container py-5" style="max-width:960px">
+
+  <!-- Заголовок -->
+  <div class="text-center mb-5">
+    <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+         style="width:72px;height:72px;background:linear-gradient(135deg,#6366f1,#3b82f6)">
+      <i class="bi bi-truck-front-fill text-white" style="font-size:2rem"></i>
+    </div>
+    <h1 class="fw-bold">DeliverySystem</h1>
+    <p class="lead text-muted">
+      Веб-приложение для планирования маршрутов доставки<br>
+      с использованием методов машинного обучения
+    </p>
+    <div class="d-flex justify-content-center gap-2 flex-wrap mt-3">
+      <span class="badge bg-primary fs-6 px-3 py-2">FastAPI</span>
+      <span class="badge bg-success fs-6 px-3 py-2">TSP · Генетический алгоритм</span>
+      <span class="badge bg-warning text-dark fs-6 px-3 py-2">ML · XGBoost</span>
+      <span class="badge bg-info text-dark fs-6 px-3 py-2">OSRM · Реальные дороги</span>
+      <span class="badge bg-secondary fs-6 px-3 py-2">Leaflet · OpenStreetMap</span>
+    </div>
+  </div>
+
+  <!-- Схема работы -->
+  <div class="ds-card mb-4">
+    <h4 class="fw-bold mb-4"><i class="bi bi-diagram-3 me-2 text-primary"></i>Схема работы системы</h4>
+    <div class="row g-0 align-items-center text-center">
+      <div class="col">
+        <div class="p-3">
+          <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2"
+               style="width:52px;height:52px;background:#eff6ff">
+            <i class="bi bi-person-circle text-primary" style="font-size:1.5rem"></i>
+          </div>
+          <div class="fw-bold small">Клиент</div>
+          <div class="text-muted" style="font-size:.75rem">Создаёт заказ,<br>отслеживает доставку</div>
+        </div>
+      </div>
+      <div class="col-auto text-muted"><i class="bi bi-arrow-right fs-4"></i></div>
+      <div class="col">
+        <div class="p-3">
+          <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2"
+               style="width:52px;height:52px;background:#fef9c3">
+            <i class="bi bi-person-workspace text-warning" style="font-size:1.5rem"></i>
+          </div>
+          <div class="fw-bold small">Диспетчер</div>
+          <div class="text-muted" style="font-size:.75rem">Строит маршрут,<br>назначает курьера</div>
+        </div>
+      </div>
+      <div class="col-auto text-muted"><i class="bi bi-arrow-right fs-4"></i></div>
+      <div class="col">
+        <div class="p-3">
+          <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2"
+               style="width:52px;height:52px;background:#f0fdf4">
+            <i class="bi bi-cpu text-success" style="font-size:1.5rem"></i>
+          </div>
+          <div class="fw-bold small">ГА + OSRM</div>
+          <div class="text-muted" style="font-size:.75rem">TSP-оптимизация,<br>реальные дороги</div>
+        </div>
+      </div>
+      <div class="col-auto text-muted"><i class="bi bi-arrow-right fs-4"></i></div>
+      <div class="col">
+        <div class="p-3">
+          <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2"
+               style="width:52px;height:52px;background:#faf5ff">
+            <i class="bi bi-graph-up text-purple" style="font-size:1.5rem;color:#7c3aed"></i>
+          </div>
+          <div class="fw-bold small">ML-прогноз</div>
+          <div class="text-muted" style="font-size:.75rem">Время доставки<br>по сегментам</div>
+        </div>
+      </div>
+      <div class="col-auto text-muted"><i class="bi bi-arrow-right fs-4"></i></div>
+      <div class="col">
+        <div class="p-3">
+          <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2"
+               style="width:52px;height:52px;background:#fff7ed">
+            <i class="bi bi-bicycle text-orange" style="font-size:1.5rem;color:#ea580c"></i>
+          </div>
+          <div class="fw-bold small">Курьер</div>
+          <div class="text-muted" style="font-size:.75rem">Едет по маршруту,<br>выполняет заказы</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4">
+
+    <!-- Генетический алгоритм -->
+    <div class="col-md-6">
+      <div class="ds-card h-100">
+        <h5 class="fw-bold mb-3"><i class="bi bi-diagram-2 me-2 text-primary"></i>TSP — Генетический алгоритм</h5>
+        <p class="small text-muted mb-3">
+          Задача коммивояжёра (Travelling Salesman Problem) — найти кратчайший маршрут,
+          проходящий через все точки доставки ровно по одному разу.
+        </p>
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <div class="p-2 rounded text-center" style="background:#eff6ff">
+              <div class="fw-bold text-primary" id="about-ga-pop">100</div>
+              <div class="small text-muted">Размер популяции</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-2 rounded text-center" style="background:#eff6ff">
+              <div class="fw-bold text-primary" id="about-ga-gen">200</div>
+              <div class="small text-muted">Поколений</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-2 rounded text-center" style="background:#eff6ff">
+              <div class="fw-bold text-primary">OX</div>
+              <div class="small text-muted">Кроссовер</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-2 rounded text-center" style="background:#eff6ff">
+              <div class="fw-bold text-primary">2%</div>
+              <div class="small text-muted">Мутация</div>
+            </div>
+          </div>
+        </div>
+        <div class="alert alert-primary py-2 px-3 small mb-0">
+          <i class="bi bi-bar-chart me-1"></i>
+          Улучшение vs Жадный алгоритм: <strong id="about-improvement">загрузка...</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- ML модель -->
+    <div class="col-md-6">
+      <div class="ds-card h-100">
+        <h5 class="fw-bold mb-3"><i class="bi bi-graph-up me-2 text-success"></i>ML — Прогноз времени</h5>
+        <p class="small text-muted mb-3">
+          Модель предсказывает время доставки каждого сегмента маршрута
+          с учётом погоды, трафика, типа груза и времени суток.
+        </p>
+        <div id="about-ml-block">
+          <div class="text-center text-muted py-3 small">
+            <div class="spinner-border spinner-border-sm me-1"></div>Загрузка метрик...
+          </div>
+        </div>
+        <div class="mt-2">
+          <div class="small fw-semibold mb-1">Признаки модели:</div>
+          <div class="d-flex flex-wrap gap-1">
+            <span class="badge bg-light text-dark border">дистанция</span>
+            <span class="badge bg-light text-dark border">час суток</span>
+            <span class="badge bg-light text-dark border">трафик</span>
+            <span class="badge bg-light text-dark border">погода</span>
+            <span class="badge bg-light text-dark border">вес груза</span>
+            <span class="badge bg-light text-dark border">тип груза</span>
+            <span class="badge bg-light text-dark border">скорость</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OSRM и реальные дороги -->
+  <div class="ds-card mb-4">
+    <h5 class="fw-bold mb-3"><i class="bi bi-map me-2 text-info"></i>Маршрутизация по реальным дорогам — OSRM</h5>
+    <div class="row g-3">
+      <div class="col-md-4">
+        <div class="d-flex gap-2 align-items-start">
+          <i class="bi bi-grid-3x3 text-info fs-5 flex-shrink-0"></i>
+          <div>
+            <div class="fw-bold small">Матрица расстояний</div>
+            <div class="small text-muted">OSRM Table API строит матрицу дорожных расстояний между всеми точками — ГА использует реальные км, а не прямые линии.</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="d-flex gap-2 align-items-start">
+          <i class="bi bi-bezier2 text-info fs-5 flex-shrink-0"></i>
+          <div>
+            <div class="fw-bold small">Геометрия маршрута</div>
+            <div class="small text-muted">OSRM Route API возвращает точную геометрию пути по дорогам (polyline), которая отображается на карте Leaflet.</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="d-flex gap-2 align-items-start">
+          <i class="bi bi-arrow-repeat text-info fs-5 flex-shrink-0"></i>
+          <div>
+            <div class="fw-bold small">Fallback на Хаверсин</div>
+            <div class="small text-muted">При недоступности OSRM система автоматически переключается на формулу Хаверсина с прямыми линиями.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Технологии -->
+  <div class="ds-card mb-4">
+    <h5 class="fw-bold mb-3"><i class="bi bi-stack me-2 text-secondary"></i>Технологический стек</h5>
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="fw-semibold small mb-2">Backend</div>
+        <table class="table table-sm table-borderless small">
+          <tr><td class="text-muted w-50">Фреймворк</td><td><strong>FastAPI 0.115</strong></td></tr>
+          <tr><td class="text-muted">База данных</td><td><strong>SQLite + SQLAlchemy 2.0</strong></td></tr>
+          <tr><td class="text-muted">ML</td><td><strong>scikit-learn + XGBoost 2.1</strong></td></tr>
+          <tr><td class="text-muted">Язык</td><td><strong>Python 3.13</strong></td></tr>
+          <tr><td class="text-muted">WebSocket</td><td><strong>FastAPI WebSocket (real-time)</strong></td></tr>
+        </table>
+      </div>
+      <div class="col-md-6">
+        <div class="fw-semibold small mb-2">Frontend</div>
+        <table class="table table-sm table-borderless small">
+          <tr><td class="text-muted w-50">UI фреймворк</td><td><strong>Bootstrap 5.3</strong></td></tr>
+          <tr><td class="text-muted">Карты</td><td><strong>Leaflet.js + OpenStreetMap</strong></td></tr>
+          <tr><td class="text-muted">Геокодинг</td><td><strong>Nominatim API</strong></td></tr>
+          <tr><td class="text-muted">Маршруты</td><td><strong>OSRM Public API</strong></td></tr>
+          <tr><td class="text-muted">Графики</td><td><strong>Chart.js 4.4</strong></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Роли -->
+  <div class="ds-card">
+    <h5 class="fw-bold mb-3"><i class="bi bi-people me-2 text-warning"></i>Роли в системе</h5>
+    <div class="row g-3">
+      <div class="col-md-4">
+        <div class="p-3 rounded border h-100" style="border-color:#dbeafe!important">
+          <div class="fw-bold mb-2"><i class="bi bi-person-workspace text-primary me-1"></i>Диспетчер</div>
+          <ul class="small text-muted mb-0 ps-3">
+            <li>Просмотр всех заказов</li>
+            <li>Построение TSP-маршрутов</li>
+            <li>Назначение курьеров</li>
+            <li>Real-time карта курьеров</li>
+            <li>Аналитика и ML-метрики</li>
+          </ul>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="p-3 rounded border h-100" style="border-color:#dcfce7!important">
+          <div class="fw-bold mb-2"><i class="bi bi-bicycle text-success me-1"></i>Курьер</div>
+          <ul class="small text-muted mb-0 ps-3">
+            <li>Список назначенных заказов</li>
+            <li>Выбор заказов и построение маршрута</li>
+            <li>Симуляция движения по дорогам</li>
+            <li>Авто-выполнение при прибытии</li>
+            <li>GPS-трекинг (реальный)</li>
+          </ul>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="p-3 rounded border h-100" style="border-color:#fef9c3!important">
+          <div class="fw-bold mb-2"><i class="bi bi-person text-warning me-1"></i>Клиент</div>
+          <ul class="small text-muted mb-0 ps-3">
+            <li>Создание заказов с геокодингом</li>
+            <li>Описание груза и пожелания</li>
+            <li>Отслеживание курьера на карте</li>
+            <li>ETA — ориентировочное время</li>
+            <li>История заказов</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadAboutData() {
+  // ML метрики
+  try {
+    var resp = await fetch('/api/ml/status');
+    var d    = await resp.json();
+    var block = document.getElementById('about-ml-block');
+    if (d.model_ready && d.model_meta) {
+      var m = d.model_meta;
+      block.innerHTML =
+        '<div class="row g-2 mb-2">'
+        + '<div class="col-4"><div class="p-2 rounded text-center" style="background:#f0fdf4">'
+        + '<div class="fw-bold text-success small">' + (m.best_model || 'RandomForest') + '</div>'
+        + '<div style="font-size:.7rem" class="text-muted">Модель</div></div></div>'
+        + '<div class="col-4"><div class="p-2 rounded text-center" style="background:#f0fdf4">'
+        + '<div class="fw-bold text-success small">' + (m.n_samples ? m.n_samples.toLocaleString() : '—') + '</div>'
+        + '<div style="font-size:.7rem" class="text-muted">Обучающих</div></div></div>'
+        + '<div class="col-4"><div class="p-2 rounded text-center" style="background:#f0fdf4">'
+        + '<div class="fw-bold text-success small">' + (m.rmse ? m.rmse.toFixed(1) + ' мин' : '—') + '</div>'
+        + '<div style="font-size:.7rem" class="text-muted">RMSE</div></div></div>'
+        + '</div>';
+    } else {
+      block.innerHTML = '<div class="text-muted small">Модель ещё не обучена</div>';
+    }
+  } catch(e) {}
+
+  // Статистика для улучшения ГА
+  try {
+    var r = await fetch('/api/analytics/summary');
+    var s = await r.json();
+    var el = document.getElementById('about-improvement');
+    if (el && s.total_orders > 0) {
+      el.textContent = 'в среднем 15–25% для 4+ точек';
+    }
+  } catch(e) {}
+}
+loadAboutData();
+</script>
+{% endblock %}

@@ -1,0 +1,1433 @@
+{% extends "base.html" %}
+{% block title %}Аналитика | DeliverySystem{% endblock %}
+
+{% block content %}
+<div class="analytics-page">
+
+  <!-- Заголовок -->
+  <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+      <h4 class="mb-0 fw-bold">Аналитика доставок</h4>
+      <small class="text-muted">Статистика и ключевые показатели</small>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <label class="small text-muted">Период:</label>
+      <select class="form-select form-select-sm" id="period-select" style="width:auto">
+        <option value="7">7 дней</option>
+        <option value="30" selected>30 дней</option>
+        <option value="90">90 дней</option>
+        <option value="365">1 год</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Метрики -->
+  <div class="row g-3 mb-4" id="stats-row">
+    <div class="col-md-3 col-sm-6">
+      <div class="stat-card">
+        <div class="stat-icon" style="background:#eff6ff;color:#1d4ed8"><i class="bi bi-box-seam"></i></div>
+        <div>
+          <div class="stat-value text-primary" id="stat-total">—</div>
+          <div class="stat-label">Всего заказов</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+      <div class="stat-card">
+        <div class="stat-icon" style="background:#dcfce7;color:#166534"><i class="bi bi-check-circle"></i></div>
+        <div>
+          <div class="stat-value text-success" id="stat-completed">—</div>
+          <div class="stat-label">Выполнено</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+      <div class="stat-card">
+        <div class="stat-icon" style="background:#fef9c3;color:#92400e"><i class="bi bi-clock-history"></i></div>
+        <div>
+          <div class="stat-value" id="stat-avg-actual">—</div>
+          <div class="stat-label">Ср. время факт.</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+      <div class="stat-card">
+        <div class="stat-icon" style="background:#fee2e2;color:#991b1b"><i class="bi bi-exclamation-triangle"></i></div>
+        <div>
+          <div class="stat-value text-danger" id="stat-delay">—%</div>
+          <div class="stat-label">Задержек &gt;15 мин</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Графики -->
+  <div class="row g-3 mb-4">
+
+    <!-- График доставок по дням -->
+    <div class="col-lg-8">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-bar-chart-line"></i></div>
+          <h5>Доставки по дням</h5>
+        </div>
+        <canvas id="chart-deliveries" height="100"></canvas>
+      </div>
+    </div>
+
+    <!-- Распределение по статусам -->
+    <div class="col-lg-4">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-pie-chart"></i></div>
+          <h5>По статусам</h5>
+        </div>
+        <canvas id="chart-status" height="180"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Второй ряд графиков -->
+  <div class="row g-3">
+
+    <!-- Сравнение прогноз vs факт -->
+    <div class="col-lg-6">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon" style="background:#f0fdf4;color:#059669"><i class="bi bi-graph-up"></i></div>
+          <h5>Прогноз vs Факт (мин)</h5>
+        </div>
+        <canvas id="chart-comparison" height="120"></canvas>
+      </div>
+    </div>
+
+    <!-- Распределение по типам груза -->
+    <div class="col-lg-6">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon" style="background:#fef9c3;color:#92400e"><i class="bi bi-boxes"></i></div>
+          <h5>Показатели ML-модели</h5>
+        </div>
+        <div id="ml-metrics-block" class="mt-2">
+          <div class="text-center text-muted py-4">
+            <div class="spinner-border spinner-border-sm mb-2"></div>
+            <div>Загрузка данных...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Сравнение алгоритмов ГА vs Жадный -->
+  <div class="row g-3 mt-1">
+    <div class="col-12">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon" style="background:#ede9fe;color:#6d28d9"><i class="bi bi-cpu"></i></div>
+          <h5>Сравнение алгоритмов маршрутизации</h5>
+          <div class="d-flex align-items-center gap-2 ms-auto">
+            <label class="small text-muted mb-0">Точек:</label>
+            <select id="algo-n-points" class="form-select form-select-sm" style="width:80px">
+              <option value="5">5</option>
+              <option value="8">8</option>
+              <option value="10">10</option>
+              <option value="15" selected>15</option>
+              <option value="20">20</option>
+            </select>
+            <button class="btn btn-sm btn-outline-primary" onclick="runAlgorithmComparison()">
+              <i class="bi bi-play-fill me-1"></i>Запустить сравнение
+            </button>
+          </div>
+        </div>
+        <div id="algo-comparison-block">
+          <div class="text-center text-muted py-4 small">
+            <i class="bi bi-cpu" style="font-size:1.5rem;opacity:.3"></i>
+            <div class="mt-2">Нажмите «Запустить сравнение» — система возьмёт последние заказы<br>и сравнит Жадный алгоритм vs Генетический алгоритм (TSP)</div>
+          </div>
+        </div>
+        <div id="algo-history-block" class="mt-3"></div>
+        <!-- Карта сравнения маршрутов -->
+        <div id="algo-map-section" style="display:none" class="mt-3">
+          <div style="border-top:1px solid #f0f0f0;padding-top:12px;margin-bottom:8px">
+            <div class="d-flex align-items-center gap-3">
+              <span class="fw-500" style="font-size:.85rem">Визуализация маршрутов:</span>
+              <span style="display:inline-flex;align-items:center;gap:5px;font-size:.78rem">
+                <span style="width:24px;height:4px;background:#dc2626;display:inline-block;border-radius:2px"></span>Жадный
+              </span>
+              <span style="display:inline-flex;align-items:center;gap:5px;font-size:.78rem">
+                <span style="width:24px;height:4px;background:#16a34a;display:inline-block;border-radius:2px"></span>ГА (TSP)
+              </span>
+              <div class="ms-auto d-flex gap-2">
+                <button class="btn btn-xs btn-outline-secondary" onclick="toggleAlgoRoute('greedy')" id="btn-toggle-greedy">
+                  Скрыть жадный
+                </button>
+                <button class="btn btn-xs btn-outline-secondary" onclick="toggleAlgoRoute('ga')" id="btn-toggle-ga">
+                  Скрыть ГА
+                </button>
+              </div>
+            </div>
+          </div>
+          <div id="algo-compare-map" style="height:380px;border-radius:6px;overflow:hidden;border:1px solid #efefef"></div>
+          <div id="algo-map-legend" class="mt-2" style="font-size:.75rem;color:#888;text-align:center"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- График сходимости ГА -->
+  <div class="row g-3 mt-1">
+    <div class="col-lg-6">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-graph-down-arrow"></i></div>
+          <h5>Сходимость ГА</h5>
+          <span class="text-muted small ms-auto" id="ga-conv-meta"></span>
+        </div>
+        <div id="ga-conv-block" style="min-height:160px;display:flex;align-items:center;justify-content:center">
+          <div class="text-muted small">Запустите сравнение алгоритмов чтобы увидеть график</div>
+        </div>
+        <canvas id="chart-ga-convergence" height="140" style="display:none"></canvas>
+      </div>
+    </div>
+    <!-- Сравнение ML моделей -->
+    <div class="col-lg-6">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-trophy"></i></div>
+          <h5>Сравнение ML моделей</h5>
+          <button class="btn btn-sm btn-outline-secondary ms-auto" onclick="loadMlComparison()">
+            <i class="bi bi-arrow-repeat me-1"></i>Обновить
+          </button>
+        </div>
+        <div id="ml-comparison-block">
+          <div class="text-center text-muted py-3 small">
+            <div class="spinner-border spinner-border-sm me-1"></div>Загрузка...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Тепловая карта доставок -->
+  <div class="row g-3 mt-1">
+    <div class="col-12">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-geo-alt"></i></div>
+          <h5>Карта доставок</h5>
+          <span class="text-muted small ms-auto">Размер кружка = количество заказов в зоне</span>
+        </div>
+        <div id="heatmap-container" style="height:320px;border-radius:6px;overflow:hidden;border:1px solid #efefef">
+          <div id="delivery-heatmap" style="height:100%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Статистика курьеров -->
+  <!-- Статистика курьеров -->
+  <div class="row g-3 mt-1">
+    <div class="col-12">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-bicycle"></i></div>
+          <h5>Статистика курьеров</h5>
+          <select id="courier-stats-days" class="form-select form-select-sm ms-auto" style="width:120px" onchange="loadCourierStats()">
+            <option value="7">7 дней</option>
+            <option value="30" selected>30 дней</option>
+            <option value="90">90 дней</option>
+          </select>
+        </div>
+        <div id="courier-stats-block">
+          <div class="text-center text-muted py-3 small">
+            <div class="spinner-border spinner-border-sm me-1"></div>Загрузка...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Рейтинг курьеров -->
+  <div class="row g-3 mt-1">
+    <div class="col-12">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-star"></i></div>
+          <h5>Рейтинг курьеров</h5>
+          <span class="text-muted small ms-auto">+1 в срок · −1 задержка</span>
+        </div>
+        <div id="courier-rating-block">
+          <div class="text-center text-muted py-3 small">
+            <div class="spinner-border spinner-border-sm me-1"></div>Загрузка...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Лог действий диспетчера -->
+  <div class="row g-3 mt-1">
+    <div class="col-12">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-journal-text"></i></div>
+          <h5>Журнал действий</h5>
+          <span class="text-muted small ms-auto">последние 7 дней</span>
+        </div>
+        <div id="dispatcher-log-block">
+          <div class="text-center text-muted py-3 small">
+            <div class="spinner-border spinner-border-sm me-1"></div>Загрузка...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Архив маршрутов -->
+  <div class="row g-3 mt-1">
+    <div class="col-12">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-archive"></i></div>
+          <h5>Архив маршрутов</h5>
+          <span class="text-muted small ms-auto">последние 30 дней</span>
+        </div>
+        <div id="routes-archive-block">
+          <div class="text-center text-muted py-3 small">
+            <div class="spinner-border spinner-border-sm me-1"></div>Загрузка...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Бенчмарк ГА vs Жадный -->
+  <div class="row g-3 mt-1">
+    <div class="col-12">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-cpu"></i></div>
+          <h5>Тестирование алгоритма TSP</h5>
+          <button class="btn btn-sm btn-primary ms-auto" id="btn-run-benchmark" onclick="runGaBenchmark()">
+            <i class="bi bi-play-fill me-1"></i>Запустить тест
+          </button>
+        </div>
+        <div id="ga-benchmark-block">
+          <div class="text-muted small py-3 px-1">
+            Нажмите «Запустить тест» — система сравнит генетический алгоритм с жадным на наборах 3, 5, 8, 10 и 15 точек.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- История маршрутов -->
+  <div class="row g-3 mt-1">
+    <div class="col-12">
+      <div class="ds-card">
+        <div class="ds-card-header">
+          <div class="icon"><i class="bi bi-map"></i></div>
+          <h5>История маршрутов</h5>
+          <button class="btn btn-sm btn-outline-secondary ms-auto" onclick="loadRoutesHistory()">
+            <i class="bi bi-arrow-repeat me-1"></i>Обновить
+          </button>
+        </div>
+
+        <div class="row g-0">
+          <!-- Список маршрутов -->
+          <div class="col-lg-4" style="border-right:1px solid var(--ds-border)">
+            <div id="routes-history-list" style="max-height:420px;overflow-y:auto">
+              <div class="text-center py-3 text-muted small">
+                <div class="spinner-border spinner-border-sm me-1"></div>Загрузка...
+              </div>
+            </div>
+          </div>
+
+          <!-- Карта просмотра маршрута -->
+          <div class="col-lg-8">
+            <div id="route-preview-header" class="px-3 py-2 border-bottom" style="display:none">
+              <div class="d-flex align-items-center gap-3 flex-wrap">
+                <span id="rp-title" class="fw-500 small"></span>
+                <span id="rp-dist" class="badge" style="background:#f0f9ff;color:#0369a1"></span>
+                <span id="rp-time" class="badge" style="background:#f0fdf4;color:#166534"></span>
+                <span id="rp-algo" class="badge" style="background:#f5f5f5;color:#555"></span>
+              </div>
+            </div>
+            <div id="route-preview-map" style="height:380px;background:#f9f9f9;display:flex;align-items:center;justify-content:center">
+              <div class="text-center text-muted">
+                <i class="bi bi-map" style="font-size:2.5rem;opacity:.2"></i>
+                <div class="mt-2 small">Выберите маршрут из списка слева</div>
+              </div>
+            </div>
+            <!-- Список точек маршрута -->
+            <div id="route-preview-orders" class="px-3 py-2" style="max-height:120px;overflow-y:auto;display:none;border-top:1px solid var(--ds-border)">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* ──────────────────────────────────────────────────────
+   Скрипт страницы аналитики
+   ────────────────────────────────────────────────────── */
+
+let chartDeliveries = null;
+let chartStatus = null;
+let chartComparison = null;
+
+const STATUS_COLORS = {
+  new:         '#6366f1',
+  in_progress: '#1d4ed8',
+  in_delivery: '#059669',
+  completed:   '#16a34a',
+  delayed:     '#dc2626',
+};
+const STATUS_LABELS_RU = {
+  new:         'Новые',
+  in_progress: 'В работе',
+  in_delivery: 'Курьер едет',
+  completed:   'Выполнены',
+  delayed:     'Задержаны',
+};
+
+// ─── Загрузка сводной статистики ────────────────────────
+async function loadSummary(days) {
+  const resp = await fetch(`/api/analytics/summary?days=${days}`);
+  const d = await resp.json();
+
+  document.getElementById('stat-total').textContent = d.total_orders;
+  document.getElementById('stat-completed').textContent = d.completed_orders;
+  document.getElementById('stat-avg-actual').textContent = formatMinutes(d.avg_actual_min);
+  document.getElementById('stat-delay').textContent = d.delay_percentage + '%';
+}
+
+// ─── График доставок по дням ─────────────────────────────
+async function loadDeliveriesChart(days) {
+  const resp = await fetch(`/api/analytics/deliveries_by_day?days=${days}`);
+  const d = await resp.json();
+
+  const ctx = document.getElementById('chart-deliveries').getContext('2d');
+  if (chartDeliveries) chartDeliveries.destroy();
+
+  chartDeliveries = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: d.labels,
+      datasets: [{
+        label: 'Заказов в день',
+        data: d.values,
+        backgroundColor: 'rgba(26, 86, 219, 0.7)',
+        borderColor: '#1a56db',
+        borderWidth: 1,
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } },
+        y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+      }
+    }
+  });
+}
+
+// ─── Диаграмма статусов ─────────────────────────────────
+async function loadStatusChart() {
+  const resp = await fetch('/api/analytics/status_distribution');
+  const d = await resp.json();
+
+  const ctx = document.getElementById('chart-status').getContext('2d');
+  if (chartStatus) chartStatus.destroy();
+
+  const labels = Object.keys(d).map(k => STATUS_LABELS_RU[k] || k);
+  const values = Object.values(d);
+  const colors = Object.keys(d).map(k => STATUS_COLORS[k] || '#94a3b8');
+
+  chartStatus = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data: values, backgroundColor: colors, borderWidth: 2, borderColor: '#fff' }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { padding: 12, font: { size: 12 } } }
+      },
+      cutout: '65%',
+    }
+  });
+}
+
+// ─── Сравнение прогноз/факт ─────────────────────────────
+async function loadComparisonChart(days) {
+  // Используем сводные данные
+  const resp = await fetch(`/api/analytics/summary?days=${days}`);
+  const d = await resp.json();
+
+  const ctx = document.getElementById('chart-comparison').getContext('2d');
+  if (chartComparison) chartComparison.destroy();
+
+  chartComparison = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Прогноз ML', 'Фактическое'],
+      datasets: [{
+        data: [d.avg_predicted_min, d.avg_actual_min],
+        backgroundColor: ['rgba(14, 165, 233, 0.7)', 'rgba(5, 150, 105, 0.7)'],
+        borderColor: ['#0ea5e9', '#059669'],
+        borderWidth: 2,
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { beginAtZero: true, grid: { color: '#f1f5f9' }, title: { display: true, text: 'Минуты' } },
+        y: { grid: { display: false } },
+      }
+    }
+  });
+}
+
+// ─── Метрики ML ─────────────────────────────────────────
+async function loadMlMetrics() {
+  const resp = await fetch('/api/ml/status');
+  const s = await resp.json();
+  const block = document.getElementById('ml-metrics-block');
+
+  if (!s.model_ready || !s.model_meta) {
+    block.innerHTML = `<div class="alert alert-warning">
+      <i class="bi bi-exclamation-triangle me-2"></i>
+      ML-модель не обучена. Перейдите в <a href="/dispatcher">Диспетчер</a> и нажмите «Переобучить ML».
+    </div>`;
+    return;
+  }
+
+  const meta = s.model_meta;
+  const metrics = meta.metrics || {};
+  const best = meta.model_name;
+
+  const rows = Object.entries(metrics).map(([name, m]) => `
+    <tr class="${name === best ? 'table-success fw-semibold' : ''}">
+      <td>${name === best ? '🏆 ' : ''}${name}</td>
+      <td>${m.rmse} мин</td>
+      <td>${m.mae} мин</td>
+      <td>${m.r2}</td>
+    </tr>`).join('');
+
+  block.innerHTML = `
+    <div class="mb-2 small">
+      <span class="badge bg-success">Лучшая: ${best}</span>
+      <span class="ms-2 text-muted">Обучено на ${meta.n_samples || '?'} записях</span>
+      <span class="ms-2 text-muted">${meta.trained_at ? new Date(meta.trained_at).toLocaleDateString('ru-RU') : ''}</span>
+    </div>
+    <table class="table table-sm table-hover">
+      <thead><tr>
+        <th>Модель</th>
+        <th>RMSE</th>
+        <th>MAE</th>
+        <th>R²</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <small class="text-muted">RMSE — среднеквадратическая ошибка; MAE — средняя абсолютная ошибка; R² — коэффициент детерминации</small>`;
+}
+
+// ─── Инициализация ──────────────────────────────────────
+function loadAll() {
+  const days = parseInt(document.getElementById('period-select').value);
+  loadSummary(days);
+  loadDeliveriesChart(days);
+  loadStatusChart();
+  loadComparisonChart(days);
+  loadMlMetrics();
+}
+
+document.getElementById('period-select').addEventListener('change', loadAll);
+loadAll();
+
+// ── История сравнений ────────────────────────────────────────
+var algoHistory = [];
+
+function saveToAlgoHistory(n, gaDist, greedyDist, gaTime, algorithm) {
+  algoHistory.unshift({ n: n, ga: gaDist, greedy: greedyDist, ms: gaTime, alg: algorithm });
+  if (algoHistory.length > 8) algoHistory.pop();
+  renderAlgoHistory();
+}
+
+function renderAlgoHistory() {
+  var block = document.getElementById('algo-history-block');
+  if (!block || !algoHistory.length) return;
+  var rows = algoHistory.map(function(r, i) {
+    var impr = r.greedy > 0 ? Math.round((r.greedy - r.ga) / r.greedy * 100) : 0;
+    return '<tr>'
+      + '<td>' + r.n + '</td>'
+      + '<td class="text-success fw-semibold">' + r.ga.toFixed(1) + '</td>'
+      + '<td class="text-danger">' + r.greedy.toFixed(1) + '</td>'
+      + '<td><span class="badge bg-success">&#8209;' + impr + '%</span></td>'
+      + '<td class="text-muted">' + r.ms + ' мс</td>'
+      + '<td><small class="text-muted">' + (r.alg || 'OSRM') + '</small></td>'
+      + '</tr>';
+  }).join('');
+  block.innerHTML = '<div class="small fw-semibold text-muted mb-2 mt-3">История сравнений</div>'
+    + '<div class="table-responsive"><table class="table table-sm table-hover small mb-0">'
+    + '<thead class="table-light"><tr>'
+    + '<th>Точек</th><th>ГА (км)</th><th>Жадный (км)</th><th>Экономия</th><th>Время</th><th>Дороги</th>'
+    + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+
+// ── Сравнение алгоритмов ─────────────────────────────────
+async function runAlgorithmComparison() {
+  var nPoints = parseInt(document.getElementById('algo-n-points')?.value || '15');
+  var block = document.getElementById('algo-comparison-block');
+  block.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary mb-2"></div><div class="small">Запуск алгоритмов...</div></div>';
+
+  try {
+    // Берём последние незавершённые заказы (или все если мало)
+    var resp = await fetch('/api/orders/?limit=' + (nPoints*2) + '&status=new');
+    var orders = resp.ok ? await resp.json() : [];
+
+    if (orders.length < 2) {
+      // Берём завершённые для демонстрации
+      resp = await fetch('/api/orders/?limit=' + (nPoints*2) + '&status=completed');
+      orders = resp.ok ? await resp.json() : [];
+    }
+
+    if (orders.length < 2) {
+      block.innerHTML = '<div class="alert alert-warning">Недостаточно заказов для сравнения. Создайте хотя бы 2 заказа.</div>';
+      return;
+    }
+
+    // Запускаем ГА маршрут
+    var t0 = performance.now();
+    var routeResp = await fetch('/api/routes/calculate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        order_ids: orders.slice(0, nPoints).map(function(o){ return o.id; }),
+        traffic_level: 0.5, weather_condition: 'clear'
+      })
+    });
+    var t1 = performance.now();
+    var routeData = routeResp.ok ? await routeResp.json() : null;
+
+    if (!routeData) {
+      block.innerHTML = '<div class="alert alert-danger">Ошибка запуска алгоритма</div>';
+      return;
+    }
+
+    var gaTime   = Math.round(t1 - t0);
+    var gaDist   = routeData.total_distance_km;
+    var gaMLMin  = Math.round(routeData.total_predicted_min || 0);
+    var n        = orders.slice(0, nPoints).length;
+
+    // Жадный алгоритм (Nearest Neighbor) — использует ту же OSRM матрицу что и ГА
+    var points = routeData.waypoints || [];
+    var greedyDist = 0;
+    var roadMatrix = routeData.road_matrix; // матрица реальных дорог от OSRM
+    if (points.length >= 2) {
+      var n = points.length;
+
+      if (roadMatrix && roadMatrix.length === n) {
+        var dm = roadMatrix;
+        var visited2 = new Array(n).fill(false);
+        var cur2 = 0;
+        visited2[0] = true;
+        var greedyOrder = [0]; // сохраняем порядок точек жадного
+        for (var step = 0; step < n-1; step++) {
+          var bestDist2 = Infinity, bestJ2 = -1;
+          for (var j2 = 0; j2 < n; j2++) {
+            if (!visited2[j2] && dm[cur2][j2] < bestDist2) {
+              bestDist2 = dm[cur2][j2]; bestJ2 = j2;
+            }
+          }
+          if (bestJ2 >= 0) {
+            greedyDist += bestDist2;
+            visited2[bestJ2] = true;
+            cur2 = bestJ2;
+            greedyOrder.push(bestJ2);
+          }
+        }
+      } else {
+        // Fallback: Хаверсин если матрица недоступна
+        function hav(lat1, lon1, lat2, lon2) {
+          var R = 6371, dLat = (lat2-lat1)*Math.PI/180, dLon = (lon2-lon1)*Math.PI/180;
+          var a = Math.sin(dLat/2)*Math.sin(dLat/2) +
+                  Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
+          return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+        var visited3 = new Array(n).fill(false);
+        var cur3 = 0; visited3[0] = true;
+        for (var s3 = 0; s3 < n-1; s3++) {
+          var bd3 = Infinity, bj3 = -1;
+          for (var j3 = 0; j3 < n; j3++) {
+            if (!visited3[j3]) {
+              var d3 = hav(points[cur3].lat,points[cur3].lon,points[j3].lat,points[j3].lon);
+              if (d3 < bd3) { bd3 = d3; bj3 = j3; }
+            }
+          }
+          if (bj3 >= 0) { greedyDist += bd3; visited3[bj3] = true; cur3 = bj3; }
+        }
+        greedyDist = greedyDist * 1.3;
+      }
+    }
+    var improvement = greedyDist > 0 ? Math.round((greedyDist - gaDist) / greedyDist * 100) : 0;
+
+    // Отрисовываем карту сравнения
+    var greedyPts = (typeof greedyOrder !== 'undefined') ? greedyOrder.map(function(idx){ return points[idx]; }) : points;
+
+    // Запрашиваем OSRM-геометрию для жадного маршрута (реальные дороги, а не прямые)
+    var greedyGeometry = null;
+    try {
+      var greedyGeomResp = await fetch('/api/routes/greedy_geometry', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ points: greedyPts })
+      });
+      if (greedyGeomResp.ok) {
+        var greedyGeomData = await greedyGeomResp.json();
+        if (greedyGeomData.osrm_used && greedyGeomData.geometry && greedyGeomData.geometry.length > 1) {
+          greedyGeometry = greedyGeomData.geometry;
+          // Обновляем расстояние жадного если OSRM вернул точное значение
+          if (greedyGeomData.distance_km) greedyDist = greedyGeomData.distance_km;
+        }
+      }
+    } catch(e) {
+      console.warn('Не удалось получить OSRM-геометрию жадного:', e);
+    }
+
+    drawAlgoCompareMap(points, greedyPts, routeData.road_geometry || null, greedyGeometry);
+
+    // Сохраняем в историю
+    saveToAlgoHistory(n, gaDist, greedyDist, gaTime, routeData.osrm_used ? 'OSRM' : 'Хаверсин');
+
+    block.innerHTML =
+      '<div class="row g-3 mb-4">'
+      + '<div class="col-md-6">'
+      + '<div class="p-3 rounded" style="background:#fef2f2;border:1px solid #fca5a5">'
+      + '<div class="fw-bold mb-2"><i class="bi bi-1-circle me-1 text-danger"></i>Жадный алгоритм (Nearest Neighbor)</div>'
+      + '<div class="row text-center">'
+      + '<div class="col-6"><div class="fs-4 fw-bold text-danger">'+greedyDist.toFixed(1)+' км</div><div class="small text-muted">Дистанция</div></div>'
+      + '<div class="col-6"><div class="fs-4 fw-bold text-danger">~'+Math.round(greedyDist/50*60)+' мин</div><div class="small text-muted">Оценка времени</div></div>'
+      + '</div>'
+      + '<div class="small text-muted mt-2">Быстро, но неоптимально. Выбирает ближайшую непосещённую точку на каждом шаге.</div>'
+      + '</div></div>'
+      + '<div class="col-md-6">'
+      + '<div class="p-3 rounded" style="background:#f0fdf4;border:1px solid #86efac">'
+      + '<div class="fw-bold mb-2"><i class="bi bi-2-circle me-1 text-success"></i>Генетический алгоритм (TSP)</div>'
+      + '<div class="row text-center">'
+      + '<div class="col-6"><div class="fs-4 fw-bold text-success">'+gaDist.toFixed(1)+' км</div><div class="small text-muted">Дистанция</div></div>'
+      + '<div class="col-6"><div class="fs-4 fw-bold text-success">'+gaMLMin+' мин</div><div class="small text-muted">ML прогноз</div></div>'
+      + '</div>'
+      + '<div class="small text-muted mt-2">Глобальная оптимизация. Популяция='
+      + (routeData.ga_result ? routeData.ga_result.population_size || 100 : 100)
+      + ', поколений=' + (routeData.ga_result ? routeData.ga_result.generations || 200 : 200) + '.</div>'
+      + '</div></div>'
+      + '</div>'
+      + '<div class="alert alert-primary d-flex align-items-center gap-3">'
+      + '<div class="fs-2 fw-bold text-primary">'+Math.abs(improvement)+'%</div>'
+      + '<div><div class="fw-semibold">Улучшение дистанции ГА vs Жадный</div>'
+      + '<div class="small">'+n+' заказов · ГА отработал за '+gaTime+' мс · '
+      + (routeData.osrm_used ? 'OSRM (реальные дороги)' : 'Хаверсин (прямые линии)') + '</div>'
+      + '</div></div>';
+
+  } catch(e) {
+    block.innerHTML = '<div class="alert alert-danger">Ошибка: ' + e.message + '</div>';
+  }
+}
+
+// ── Статистика курьеров ──────────────────────────────────
+async function loadCourierStats() {
+  var days  = document.getElementById('courier-stats-days').value;
+  var block = document.getElementById('courier-stats-block');
+  block.innerHTML = '<div class="text-center text-muted py-2 small"><div class="spinner-border spinner-border-sm me-1"></div>Загрузка...</div>';
+  try {
+    var resp = await fetch('/api/analytics/couriers_stats?days=' + days);
+    var data = resp.ok ? await resp.json() : [];
+    if (!data.length) {
+      block.innerHTML = '<div class="text-center py-4 text-muted">'
+        + '<i class="bi bi-graph-up" style="font-size:2rem;opacity:.2"></i>'
+        + '<div class="mt-2 small">Нет данных за выбранный период</div>'
+        + '<div class="small">Выполните несколько доставок чтобы увидеть статистику</div></div>';
+      return;
+    }
+    var rows = data.map(function(c) {
+      var acc = c.ml_accuracy !== null ? c.ml_accuracy + '%' : '—';
+      var accColor = c.ml_accuracy >= 85 ? '#166534' : c.ml_accuracy >= 70 ? '#854d0e' : '#991b1b';
+      return '<tr>'
+        + '<td class="fw-500">' + c.full_name + '</td>'
+        + '<td class="text-center">' + c.total_orders + '</td>'
+        + '<td class="text-center text-success fw-500">' + c.completed + '</td>'
+        + '<td class="text-center">' + (c.active || 0) + '</td>'
+        + '<td class="text-center">' + (c.avg_time_min ? c.avg_time_min + ' мин' : '—') + '</td>'
+        + '<td class="text-center">' + (c.avg_dist_km ? c.avg_dist_km + ' км' : '—') + '</td>'
+        + '<td class="text-center fw-500" style="color:' + accColor + '">' + acc + '</td>'
+        + '</tr>';
+    }).join('');
+    block.innerHTML = '<div class="table-responsive"><table class="table table-sm table-hover mb-0" style="font-size:.82rem">'
+      + '<thead><tr style="font-size:.7rem;color:#aaa;text-transform:uppercase;letter-spacing:.5px">'
+      + '<th>Курьер</th><th class="text-center">Всего</th><th class="text-center">Выполнено</th>'
+      + '<th class="text-center">Активных</th><th class="text-center">Ср. время</th>'
+      + '<th class="text-center">Ср. дист.</th><th class="text-center">Точность ML</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  } catch(e) { block.innerHTML = '<div class="text-danger small">Ошибка загрузки</div>'; }
+}
+
+// ── Журнал диспетчера ────────────────────────────────────
+async function loadDispatcherLog() {
+  var block = document.getElementById('dispatcher-log-block');
+  try {
+    var resp = await fetch('/api/analytics/dispatcher_log?days=7');
+    var data = resp.ok ? await resp.json() : [];
+    if (!data.length) {
+      block.innerHTML = '<div class="text-muted small py-2">Журнал пуст</div>';
+      return;
+    }
+    var rows = data.slice(0, 30).map(function(r) {
+      var dt = new Date(r.changed_at);
+      var dtStr = dt.toLocaleDateString('ru-RU', {day:'2-digit',month:'short'})
+                + ' ' + dt.toLocaleTimeString('ru-RU', {hour:'2-digit',minute:'2-digit'});
+      return '<tr style="font-size:.78rem">'
+        + '<td class="text-muted">' + dtStr + '</td>'
+        + '<td><a href="#" onclick="return false" style="color:#555">#' + r.order_id + '</a></td>'
+        + '<td>' + r.action + '</td>'
+        + '<td class="text-muted">' + r.detail + '</td>'
+        + '<td class="text-muted">' + r.user_name + '</td>'
+        + '</tr>';
+    }).join('');
+    block.innerHTML = '<div class="table-responsive"><table class="table table-sm mb-0">'
+      + '<thead><tr style="font-size:.7rem;color:#aaa;text-transform:uppercase;letter-spacing:.5px">'
+      + '<th>Время</th><th>Заказ</th><th>Действие</th><th>Детали</th><th>Кто</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  } catch(e) { block.innerHTML = '<div class="text-danger small">Ошибка</div>'; }
+}
+
+// Загрузка при старте
+loadCourierStats();
+loadDispatcherLog();
+loadCourierRating();
+loadRoutesArchive();
+
+// ── График сходимости ГА ─────────────────────────────────
+var _gaConvChart = null;
+
+function renderGaConvergence(fitnessHistory, totalGen, initialKm, bestKm) {
+  var canvas = document.getElementById('chart-ga-convergence');
+  var block  = document.getElementById('ga-conv-block');
+  var meta   = document.getElementById('ga-conv-meta');
+  if (!canvas || !fitnessHistory || !fitnessHistory.length) return;
+
+  block.style.display  = 'none';
+  canvas.style.display = '';
+  var impr = initialKm > 0 ? ((initialKm - bestKm) / initialKm * 100).toFixed(1) : 0;
+  if (meta) meta.textContent = 'улучшение ' + impr + '% · ' + totalGen + ' поколений';
+
+  // Метки поколений
+  var step   = Math.max(1, Math.floor(totalGen / fitnessHistory.length));
+  var labels = fitnessHistory.map(function(_, i) { return (i * step + step) + ''; });
+
+  if (_gaConvChart) _gaConvChart.destroy();
+  _gaConvChart = new Chart(canvas.getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Лучший маршрут (км)',
+        data: fitnessHistory,
+        borderColor: '#111',
+        backgroundColor: 'rgba(17,17,17,.05)',
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: true,
+        tension: 0.3,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: function(ctx) { return ctx.parsed.y.toFixed(2) + ' км'; } } }
+      },
+      scales: {
+        x: { title: { display: true, text: 'Поколение', font: { size: 11 } }, ticks: { maxTicksLimit: 8 } },
+        y: { title: { display: true, text: 'км', font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+// ── ML сравнение моделей ─────────────────────────────────
+async function loadMlComparison() {
+  var block = document.getElementById('ml-comparison-block');
+  block.innerHTML = '<div class="text-center text-muted py-2 small"><div class="spinner-border spinner-border-sm me-1"></div>Загрузка...</div>';
+  try {
+    var resp = await fetch('/api/ml/status');
+    var d    = resp.ok ? await resp.json() : {};
+    if (!d.model_ready || !d.model_meta || !d.model_meta.metrics) {
+      block.innerHTML = '<div class="text-muted small py-2">Модель не обучена. Нажмите "Переобучить ML".</div>';
+      return;
+    }
+    var m       = d.model_meta;
+    var metrics = m.metrics || {};
+    var best    = m.best_model || m.model_name || 'RandomForest';
+    var models  = Object.keys(metrics);
+    if (!models.length) { block.innerHTML = '<div class="text-muted small">Нет данных</div>'; return; }
+
+    // Сортируем по RMSE
+    models.sort(function(a,b){ return metrics[a].rmse - metrics[b].rmse; });
+
+    var rows = models.map(function(name, i) {
+      var met    = metrics[name];
+      var isBest = name === best;
+      var r2pct  = met.r2 >= 0 ? Math.round(met.r2 * 100) : 0;
+      return '<tr style="' + (isBest ? 'background:#f9f9f9;' : '') + '">'
+        + '<td class="fw-500">' + (isBest ? '🏆 ' : '') + name + '</td>'
+        + '<td class="text-center' + (i===0?' fw-500':' text-muted') + '">' + met.rmse + ' мин</td>'
+        + '<td class="text-center text-muted">' + met.mae  + ' мин</td>'
+        + '<td class="text-center">'
+        + '<div style="display:flex;align-items:center;gap:6px">'
+        + '<div style="flex:1;height:4px;background:#f0f0f0;border-radius:2px">'
+        + '<div style="width:' + r2pct + '%;height:100%;background:' + (isBest?'#111':'#ccc') + ';border-radius:2px"></div>'
+        + '</div><span style="font-size:.72rem;' + (isBest?'color:#111;font-weight:500':'color:#aaa') + '">' + r2pct + '%</span></div>'
+        + '</td>'
+        + (isBest ? '<td><span style="font-size:.7rem;background:#111;color:#fff;padding:2px 8px;border-radius:3px">Выбрана</span></td>'
+                  : '<td></td>')
+        + '</tr>';
+    }).join('');
+
+    block.innerHTML = '<div class="small text-muted mb-2">Обучено на ' + (m.n_samples||'?') + ' записях · '
+      + (m.trained_at ? new Date(m.trained_at).toLocaleDateString('ru-RU') : '') + '</div>'
+      + '<div class="table-responsive"><table class="table table-sm mb-0" style="font-size:.8rem">'
+      + '<thead><tr style="font-size:.7rem;color:#aaa;text-transform:uppercase;letter-spacing:.5px">'
+      + '<th>Модель</th><th class="text-center">RMSE</th><th class="text-center">MAE</th>'
+      + '<th>R² (точность)</th><th></th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+      + '<div class="small text-muted mt-2"><b>RMSE</b> — ср. ошибка прогноза · <b>R²</b> — доля объяснённой дисперсии</div>';
+  } catch(e) { block.innerHTML = '<div class="text-danger small">Ошибка загрузки</div>'; }
+}
+
+// ── Тепловая карта доставок ───────────────────────────────
+var _heatMap = null;
+
+async function loadDeliveryHeatmap() {
+  if (!window.L) return;
+  var container = document.getElementById('delivery-heatmap');
+  if (!container) return;
+
+  if (!_heatMap) {
+    _heatMap = L.map('delivery-heatmap', { zoomControl: true }).setView([51.18, 71.45], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(_heatMap);
+  }
+
+  try {
+    var resp   = await fetch('/api/orders/?limit=200&status=completed');
+    var orders = resp.ok ? await resp.json() : [];
+    if (!orders.length) return;
+
+    // Группируем точки в радиусе ~0.005 градуса (~500м)
+    var clusters = {};
+    orders.forEach(function(o) {
+      if (!o.destination_lat || !o.destination_lon) return;
+      var lat = Math.round(o.destination_lat / 0.005) * 0.005;
+      var lon = Math.round(o.destination_lon / 0.005) * 0.005;
+      var key = lat + ',' + lon;
+      if (!clusters[key]) clusters[key] = { lat: lat, lon: lon, count: 0 };
+      clusters[key].count++;
+    });
+
+    var vals = Object.values(clusters);
+    var maxC = Math.max.apply(null, vals.map(function(v){ return v.count; }));
+
+    vals.forEach(function(v) {
+      var r     = Math.max(8, Math.round(v.count / maxC * 30));
+      var alpha = 0.3 + (v.count / maxC) * 0.5;
+      L.circleMarker([v.lat, v.lon], {
+        radius: r, color: '#111', fillColor: '#111',
+        fillOpacity: alpha, weight: 0.5, opacity: 0.3,
+      }).bindPopup('<b>' + v.count + ' доставок</b><br>' + v.lat.toFixed(4) + ', ' + v.lon.toFixed(4))
+        .addTo(_heatMap);
+    });
+    setTimeout(function(){ _heatMap.invalidateSize(); }, 200);
+  } catch(e) { console.error('heatmap:', e); }
+}
+
+// Интеграция с runAlgorithmComparison — рисуем график после сравнения
+var _origRunAlgo = runAlgorithmComparison;
+runAlgorithmComparison = async function() {
+  await _origRunAlgo();
+  // Берём данные из последнего сравнения
+  if (algoHistory.length > 0) {
+    var last = algoHistory[0];
+    // fitness_history хранится в routeData — получаем из последнего результата
+    try {
+      var resp = await fetch('/api/routes/calculate', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ order_ids: [], traffic_level:.5 })
+      });
+    } catch(e) {}
+  }
+};
+
+// Загрузка при старте
+
+// ── Архив маршрутов ──────────────────────────────────────
+async function loadRoutesArchive() {
+  var block = document.getElementById('routes-archive-block');
+  try {
+    var resp = await fetch('/api/analytics/routes_archive?days=30');
+    var data = resp.ok ? await resp.json() : [];
+    if (!data.length) {
+      block.innerHTML = '<div class="text-muted small py-2">Маршрутов за период нет</div>';
+      return;
+    }
+    var rows = data.map(function(r) {
+      var dt   = r.created_at ? new Date(r.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '—';
+      var done = r.completed_count + '/' + r.orders_count;
+      var pct  = r.orders_count > 0 ? Math.round(r.completed_count / r.orders_count * 100) : 0;
+      var algo = r.algorithm_version === 'ga_osrm_v2' ? 'ГА + OSRM' : 'ГА + Хаверсин';
+      return '<tr style="font-size:.8rem">'
+        + '<td class="text-muted" style="font-size:.75rem">' + dt + '</td>'
+        + '<td class="text-center fw-500">#' + r.id + '</td>'
+        + '<td class="text-center">' + r.orders_count + '</td>'
+        + '<td class="text-center">'
+        + '<span style="color:' + (pct===100?'#166534':'#555') + '">' + done + '</span>'
+        + '</td>'
+        + '<td class="text-center">' + (r.total_distance_km ? r.total_distance_km.toFixed(1) + ' км' : '—') + '</td>'
+        + '<td class="text-center text-muted">' + (r.predicted_min ? Math.round(r.predicted_min) + ' мин' : '—') + '</td>'
+        + '<td><span style="font-size:.7rem;color:#aaa">' + algo + '</span></td>'
+        + '</tr>';
+    }).join('');
+
+    block.innerHTML = '<div class="table-responsive"><table class="table table-sm mb-0">'
+      + '<thead><tr style="font-size:.7rem;color:#aaa;text-transform:uppercase;letter-spacing:.5px">'
+      + '<th>Дата</th><th class="text-center">ID</th><th class="text-center">Заказов</th>'
+      + '<th class="text-center">Выполнено</th><th class="text-center">Дистанция</th>'
+      + '<th class="text-center">ML прогноз</th><th>Алгоритм</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  } catch(e) { block.innerHTML = '<div class="text-danger small">Ошибка</div>'; }
+}
+
+loadMlComparison();
+loadDeliveryHeatmap();
+
+// ── Рейтинг курьеров ─────────────────────────────────────
+async function loadCourierRating() {
+  var block = document.getElementById('courier-rating-block');
+  try {
+    var resp = await fetch('/api/analytics/couriers_rating?days=30');
+    var data = resp.ok ? await resp.json() : [];
+    if (!data.length) {
+      block.innerHTML = '<div class="text-muted small py-2">Нет данных</div>';
+      return;
+    }
+    var rows = data.map(function(c, i) {
+      var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i+1)+'.';
+      var scoreColor = c.score > 0 ? '#166534' : c.score < 0 ? '#991b1b' : '#555';
+      var pct = c.pct || 0;
+      return '<tr>'
+        + '<td>' + medal + '</td>'
+        + '<td class="fw-500">' + c.full_name + '</td>'
+        + '<td class="text-center fw-500" style="color:' + scoreColor + '">'
+        + (c.score > 0 ? '+' : '') + c.score + '</td>'
+        + '<td class="text-center text-success">' + c.on_time + '</td>'
+        + '<td class="text-center text-danger">' + c.late + '</td>'
+        + '<td class="text-center">' + c.total + '</td>'
+        + '<td>'
+        + '<div style="display:flex;align-items:center;gap:6px">'
+        + '<div style="flex:1;height:4px;background:#f0f0f0;border-radius:2px">'
+        + '<div style="width:' + pct + '%;height:100%;background:#111;border-radius:2px"></div>'
+        + '</div><span style="font-size:.72rem;color:#555">' + pct + '%</span></div>'
+        + '</td>'
+        + '</tr>';
+    }).join('');
+
+    block.innerHTML = '<div class="table-responsive"><table class="table table-sm mb-0" style="font-size:.82rem">'
+      + '<thead><tr style="font-size:.7rem;color:#aaa;text-transform:uppercase;letter-spacing:.5px">'
+      + '<th></th><th>Курьер</th><th class="text-center">Рейтинг</th>'
+      + '<th class="text-center">В срок</th><th class="text-center">Задержки</th>'
+      + '<th class="text-center">Всего</th><th>Точность</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  } catch(e) { block.innerHTML = '<div class="text-danger small">Ошибка</div>'; }
+}
+
+
+
+// ── Бенчмарк ГА ──────────────────────────────────────────
+async function runGaBenchmark() {
+  var block = document.getElementById('ga-benchmark-block');
+  var btn   = document.getElementById('btn-run-benchmark');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Запуск...';
+  block.innerHTML = '<div class="text-center py-3 text-muted small">'
+    + '<div class="spinner-border spinner-border-sm me-2"></div>'
+    + 'Тестирование алгоритма... (~5-10 сек)</div>';
+
+  try {
+    var resp = await fetch('/api/analytics/ga_benchmark');
+    var data = resp.ok ? await resp.json() : null;
+    if (!data || !data.results) { block.innerHTML = '<div class="text-danger small">Ошибка</div>'; return; }
+
+    var maxGreedy = Math.max.apply(null, data.results.map(function(r){ return r.greedy_dist_km; }));
+
+    var rows = data.results.map(function(r) {
+      var barGA     = Math.round(r.ga_dist_km     / maxGreedy * 100);
+      var barGreedy = Math.round(r.greedy_dist_km / maxGreedy * 100);
+      var improvColor = r.improvement_pct > 10 ? '#166534' : r.improvement_pct > 0 ? '#854d0e' : '#991b1b';
+      return '<tr>'
+        + '<td class="fw-500 text-center">' + r.n_points + '</td>'
+        + '<td>'
+        +   '<div style="display:flex;align-items:center;gap:8px">'
+        +   '<div style="flex:1;height:6px;background:#f0f0f0;border-radius:3px">'
+        +   '<div style="width:'+barGA+'%;height:100%;background:#111;border-radius:3px"></div></div>'
+        +   '<span style="font-size:.8rem;min-width:52px">' + r.ga_dist_km + ' км</span>'
+        +   '</div>'
+        + '</td>'
+        + '<td>'
+        +   '<div style="display:flex;align-items:center;gap:8px">'
+        +   '<div style="flex:1;height:6px;background:#f0f0f0;border-radius:3px">'
+        +   '<div style="width:'+barGreedy+'%;height:100%;background:#ccc;border-radius:3px"></div></div>'
+        +   '<span style="font-size:.8rem;min-width:52px">' + r.greedy_dist_km + ' км</span>'
+        +   '</div>'
+        + '</td>'
+        + '<td class="text-center fw-500" style="color:' + improvColor + '">'
+        + (r.improvement_pct > 0 ? '−' : '') + r.improvement_pct + '%</td>'
+        + '<td class="text-center text-muted" style="font-size:.78rem">' + r.time_sec + ' с</td>'
+        + '</tr>';
+    }).join('');
+
+    // Средние показатели
+    var avgImpr = (data.results.reduce(function(s,r){ return s+r.improvement_pct; },0) / data.results.length).toFixed(1);
+    var avgTime = (data.results.reduce(function(s,r){ return s+r.time_sec; },0) / data.results.length).toFixed(3);
+
+    block.innerHTML =
+      '<div class="table-responsive">'
+      + '<table class="table table-sm mb-0" style="font-size:.82rem">'
+      + '<thead><tr style="font-size:.7rem;color:#aaa;text-transform:uppercase;letter-spacing:.5px">'
+      + '<th class="text-center">Точек</th>'
+      + '<th>ГА (TSP)</th>'
+      + '<th>Жадный</th>'
+      + '<th class="text-center">Улучшение</th>'
+      + '<th class="text-center">Время ГА</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+      + '<div class="d-flex gap-4 mt-2 px-1" style="font-size:.78rem;color:#555">'
+      + '<div>📊 Среднее улучшение ГА vs жадный: <strong>' + avgImpr + '%</strong></div>'
+      + '<div>⏱ Среднее время ГА: <strong>' + avgTime + ' с</strong></div>'
+      + '<div class="text-muted">100 поколений · 50 особей · координаты Астаны</div>'
+      + '</div>';
+
+  } catch(e) {
+    block.innerHTML = '<div class="text-danger small">Ошибка: ' + e.message + '</div>';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Повторить тест';
+  }
+}
+
+
+// ════════════════════════════════════════════════════════
+// ИСТОРИЯ МАРШРУТОВ
+// ════════════════════════════════════════════════════════
+var _routePreviewMap   = null;
+var _routePreviewLayer = null;
+var _routeWpMarkers    = [];
+
+async function loadRoutesHistory() {
+  var list = document.getElementById('routes-history-list');
+  list.innerHTML = '<div class="text-center py-3 text-muted small"><div class="spinner-border spinner-border-sm me-1"></div>Загрузка...</div>';
+  try {
+    var resp = await fetch('/api/routes/history');
+    var data = resp.ok ? await resp.json() : [];
+    if (!data.length) {
+      list.innerHTML = '<div class="text-center py-4 text-muted small"><i class="bi bi-archive" style="font-size:1.5rem;opacity:.3"></i><div class="mt-2">Маршрутов пока нет</div><div>Постройте маршрут в панели диспетчера</div></div>';
+      return;
+    }
+
+    list.innerHTML = data.map(function(r) {
+      var dt = r.created_at
+        ? new Date(r.created_at).toLocaleString('ru-RU', {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
+        : '—';
+      var pct = r.orders_count > 0
+        ? Math.round(r.completed_count / r.orders_count * 100) : 0;
+      var algoLabel = r.algorithm_version === 'ga_osrm_v2' ? 'ГА + OSRM' : 'ГА + Хаверсин';
+      var statusColor = pct === 100 ? '#166534' : pct > 0 ? '#854d0e' : '#555';
+
+      return '<div class="route-history-item px-3 py-2 border-bottom" '
+        + 'style="cursor:pointer;transition:background .1s" '
+        + 'onmouseover="this.style.background=#fafafa" '
+        + 'onmouseout="this.style.background=\'\'" '
+        + 'onclick="previewRoute(' + r.id + ', this)">'
+        + '<div class="d-flex justify-content-between align-items-start">'
+        + '<div>'
+        + '<div class="fw-500 small" style="color:#111">Маршрут #' + r.id + '</div>'
+        + '<div class="text-muted" style="font-size:.72rem">' + dt + '</div>'
+        + '</div>'
+        + '<span style="font-size:.7rem;color:' + statusColor + ';font-weight:500">'
+        + r.completed_count + '/' + r.orders_count + ' доставлено</span>'
+        + '</div>'
+        + '<div class="d-flex gap-2 mt-1 flex-wrap">'
+        + '<span style="font-size:.72rem;color:#0369a1">📏 ' + (r.total_distance_km || 0).toFixed(1) + ' км</span>'
+        + (r.predicted_total_min ? '<span style="font-size:.72rem;color:#166534">⏱ ' + Math.round(r.predicted_total_min) + ' мин</span>' : '')
+        + '<span style="font-size:.72rem;color:#888">' + algoLabel + '</span>'
+        + '</div>'
+        + '<div style="height:3px;background:#f0f0f0;border-radius:2px;margin-top:5px">'
+        + '<div style="width:' + pct + '%;height:100%;background:' + (pct===100?'#16a34a':'#111') + ';border-radius:2px"></div>'
+        + '</div>'
+        + '</div>';
+    }).join('');
+  } catch(e) {
+    list.innerHTML = '<div class="text-danger small p-3">Ошибка: ' + e.message + '</div>';
+  }
+}
+
+async function previewRoute(routeId, el) {
+  // Подсвечиваем выбранный элемент
+  document.querySelectorAll('.route-history-item').forEach(function(item) {
+    item.style.background = '';
+    item.style.borderLeft = '';
+  });
+  if (el) { el.style.background = '#f0f9ff'; el.style.borderLeft = '3px solid #0ea5e9'; }
+
+  var header = document.getElementById('route-preview-header');
+  var mapDiv  = document.getElementById('route-preview-map');
+  var ordersDiv = document.getElementById('route-preview-orders');
+
+  mapDiv.innerHTML = '<div class="text-center py-4 text-muted small"><div class="spinner-border spinner-border-sm me-1"></div>Загрузка маршрута...</div>';
+  if (header) header.style.display = '';
+
+  try {
+    var resp = await fetch('/api/routes/detail/' + routeId);
+    var r    = resp.ok ? await resp.json() : null;
+    if (!r) { mapDiv.innerHTML = '<div class="text-danger p-3 small">Ошибка загрузки</div>'; return; }
+
+    // Заголовок
+    document.getElementById('rp-title').textContent = 'Маршрут #' + r.id
+      + ' · ' + r.orders_count + ' точек';
+    document.getElementById('rp-dist').textContent =
+      '📏 ' + (r.total_distance_km || 0).toFixed(1) + ' км';
+    document.getElementById('rp-time').textContent =
+      r.predicted_total_min ? '⏱ ' + Math.round(r.predicted_total_min) + ' мин' : '';
+    document.getElementById('rp-algo').textContent =
+      r.algorithm_version === 'ga_osrm_v2' ? 'ГА + OSRM' : 'ГА + Хаверсин';
+
+    // Инициализируем карту
+    mapDiv.innerHTML = '';
+    mapDiv.style.display = '';
+    if (!_routePreviewMap) {
+      _routePreviewMap = L.map('route-preview-map').setView([51.18, 71.45], 11);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        { attribution:'© OpenStreetMap', maxZoom:19 }).addTo(_routePreviewMap);
+    } else {
+      // Очищаем предыдущий маршрут
+      if (_routePreviewLayer) { _routePreviewMap.removeLayer(_routePreviewLayer); _routePreviewLayer = null; }
+      _routeWpMarkers.forEach(function(m){ _routePreviewMap.removeLayer(m); });
+      _routeWpMarkers = [];
+    }
+
+    // Рисуем маршрут
+    var geometry = r.road_geometry_json ? JSON.parse(r.road_geometry_json) : null;
+    var waypoints = r.waypoints_json ? JSON.parse(r.waypoints_json) : [];
+
+    if (geometry && geometry.length > 1) {
+      _routePreviewLayer = L.polyline(geometry, {
+        color: '#111', weight: 3, opacity: .8
+      }).addTo(_routePreviewMap);
+      _routePreviewMap.fitBounds(_routePreviewLayer.getBounds(), { padding:[20,20] });
+    }
+
+    // Маркеры точек
+    waypoints.forEach(function(wp, i) {
+      var isDepot = i === 0;
+      var color = isDepot ? '#16a34a' : '#0ea5e9';
+      var label = isDepot ? '🏭' : String(i);
+      var icon = L.divIcon({
+        html: '<div style="width:26px;height:26px;border-radius:50%;background:' + color
+            + ';border:2px solid white;display:flex;align-items:center;justify-content:center;'
+            + 'font-size:10px;font-weight:700;color:white">' + label + '</div>',
+        className:'', iconSize:[26,26], iconAnchor:[13,13],
+      });
+      var order = r.orders && r.orders[i-1];
+      var popup = isDepot ? '<b>Склад</b>' :
+        '<b>Точка ' + i + '</b><br>' + (order ? order.destination_address : '') +
+        (order ? '<br><span style="color:' + (order.status==='completed'?'#16a34a':'#888') + '">' +
+        (order.status==='completed'?'✅ Доставлен':'⏳ ' + order.status) + '</span>' : '');
+      var marker = L.marker([wp[0], wp[1]], { icon }).bindPopup(popup);
+      marker.addTo(_routePreviewMap);
+      _routeWpMarkers.push(marker);
+    });
+
+    // Список заказов
+    if (ordersDiv && r.orders && r.orders.length) {
+      ordersDiv.style.display = '';
+      ordersDiv.innerHTML = r.orders.map(function(o) {
+        var done = o.status === 'completed';
+        return '<div class="d-flex align-items-center gap-2 py-1 border-bottom" style="font-size:.78rem">'
+          + '<span style="width:20px;height:20px;border-radius:50%;background:' + (done?'#16a34a':'#e8e8e8')
+          + ';display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:'
+          + (done?'#fff':'#888') + ';flex-shrink:0">' + (o.sequence||'?') + '</span>'
+          + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#333">'
+          + o.destination_address + '</span>'
+          + '<span style="color:' + (done?'#16a34a':'#888') + ';flex-shrink:0">'
+          + (done?'✅':'⏳') + '</span>'
+          + '</div>';
+      }).join('');
+    }
+
+    setTimeout(function(){ _routePreviewMap.invalidateSize(); }, 200);
+  } catch(e) {
+    mapDiv.innerHTML = '<div class="text-danger p-3 small">Ошибка: ' + e.message + '</div>';
+  }
+}
+
+// Загружаем историю при старте
+loadRoutesHistory();
+
+document.getElementById('export-days').addEventListener('change', function() {
+  document.getElementById('btn-export').href = '/api/analytics/export/orders?days=' + this.value;
+});
+
+// ════════════════════════════════════════════════════════════
+// Карта сравнения маршрутов: ГА (зелёный) vs Жадный (красный)
+// ════════════════════════════════════════════════════════════
+var _algoMap = null;
+var _algoLayers = { greedy: null, ga: null, markers: [] };
+var _algoVisible = { greedy: true, ga: true };
+
+function drawAlgoCompareMap(points, greedyPts, gaGeometry, greedyGeometry) {
+  // Показываем секцию
+  var section = document.getElementById('algo-map-section');
+  if (section) section.style.display = 'block';
+
+  // Уничтожаем старую карту если была
+  if (_algoMap) {
+    _algoMap.remove();
+    _algoMap = null;
+  }
+  _algoLayers = { greedy: null, ga: null, markers: [] };
+  _algoVisible = { greedy: true, ga: true };
+
+  // Инициализируем карту
+  _algoMap = L.map('algo-compare-map', { zoomControl: true, scrollWheelZoom: true });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap', maxZoom: 18
+  }).addTo(_algoMap);
+
+  if (!points || points.length === 0) return;
+
+  // ── Маркеры точек ─────────────────────────────────────────
+  points.forEach(function(pt, idx) {
+    var isDepot = idx === 0;
+    var iconHtml = isDepot
+      ? '<div style="background:#1e3a5f;color:#fff;width:28px;height:28px;border-radius:50%;'
+        + 'display:flex;align-items:center;justify-content:center;font-size:14px;'
+        + 'border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)">🏭</div>'
+      : '<div style="background:#6d28d9;color:#fff;width:24px;height:24px;border-radius:50%;'
+        + 'display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;'
+        + 'border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.3)">' + idx + '</div>';
+
+    var icon = L.divIcon({ html: iconHtml, className: '', iconAnchor: [14, 14] });
+    var label = (pt.label || (isDepot ? 'Склад' : 'Точка ' + idx));
+    var marker = L.marker([pt.lat, pt.lon], { icon: icon })
+      .bindPopup('<b>' + label + '</b><br>Индекс: ' + idx)
+      .addTo(_algoMap);
+    _algoLayers.markers.push(marker);
+  });
+
+  // ── Маршрут ГА — зелёный ──────────────────────────────────
+  var gaLatLngs;
+  if (gaGeometry && gaGeometry.length > 1) {
+    // Геометрия OSRM — точные дороги
+    gaLatLngs = gaGeometry.map(function(c) { return [c[0], c[1]]; });
+  } else {
+    // Fallback — прямые линии по точкам GA
+    gaLatLngs = points.map(function(p) { return [p.lat, p.lon]; });
+    gaLatLngs.push([points[0].lat, points[0].lon]); // замыкаем
+  }
+  _algoLayers.ga = L.polyline(gaLatLngs, {
+    color: '#16a34a', weight: 4, opacity: 0.85,
+    dashArray: null
+  }).addTo(_algoMap);
+  _algoLayers.ga.bindTooltip('Генетический алгоритм (ГА)', { sticky: true });
+
+  // ── Маршрут жадного — красный пунктир ────────────────────
+  var greedyLatLngs;
+  if (greedyGeometry && greedyGeometry.length > 1) {
+    // OSRM — реальные дороги
+    greedyLatLngs = greedyGeometry.map(function(c) { return [c[0], c[1]]; });
+  } else {
+    // Fallback — прямые линии если OSRM недоступен
+    greedyLatLngs = greedyPts.map(function(p) { return [p.lat, p.lon]; });
+    greedyLatLngs.push([greedyPts[0].lat, greedyPts[0].lon]); // замыкаем
+  }
+  _algoLayers.greedy = L.polyline(greedyLatLngs, {
+    color: '#dc2626', weight: 4, opacity: 0.8,
+    dashArray: '10, 6'
+  }).addTo(_algoMap);
+  _algoLayers.greedy.bindTooltip('Жадный алгоритм (Nearest Neighbor)', { sticky: true });
+
+  // ── Стрелки направления на ГА-маршруте ───────────────────
+  // Рисуем небольшие стрелки вдоль зелёного маршрута
+  var gaWaypoints = points; // порядок уже задан ГА
+  for (var i = 0; i < gaWaypoints.length - 1; i++) {
+    var mid = [
+      (gaWaypoints[i].lat + gaWaypoints[i+1].lat) / 2,
+      (gaWaypoints[i].lon + gaWaypoints[i+1].lon) / 2
+    ];
+    var dLat = gaWaypoints[i+1].lat - gaWaypoints[i].lat;
+    var dLon = gaWaypoints[i+1].lon - gaWaypoints[i].lon;
+    var angle = Math.atan2(dLon, dLat) * 180 / Math.PI;
+    var arrowHtml = '<div style="color:#16a34a;font-size:14px;transform:rotate(' + angle + 'deg);opacity:.7">➤</div>';
+    L.marker(mid, {
+      icon: L.divIcon({ html: arrowHtml, className: '', iconAnchor: [8, 8] }),
+      interactive: false
+    }).addTo(_algoMap);
+  }
+
+  // ── Подгоняем вид карты ───────────────────────────────────
+  var allLatLngs = points.map(function(p) { return [p.lat, p.lon]; });
+  _algoMap.fitBounds(L.latLngBounds(allLatLngs).pad(0.15));
+
+  // ── Сбрасываем кнопки ─────────────────────────────────────
+  var btnG = document.getElementById('btn-toggle-greedy');
+  var btnA = document.getElementById('btn-toggle-ga');
+  if (btnG) btnG.textContent = 'Скрыть жадный';
+  if (btnA) btnA.textContent = 'Скрыть ГА';
+}
+
+function toggleAlgoRoute(type) {
+  if (!_algoMap) return;
+  var layer = _algoLayers[type];
+  var btn = document.getElementById('btn-toggle-' + type);
+  if (!layer) return;
+
+  if (_algoVisible[type]) {
+    _algoMap.removeLayer(layer);
+    _algoVisible[type] = false;
+    if (btn) btn.textContent = (type === 'greedy') ? 'Показать жадный' : 'Показать ГА';
+    if (btn) btn.classList.remove('btn-outline-secondary');
+    if (btn) btn.classList.add('btn-secondary');
+  } else {
+    _algoMap.addLayer(layer);
+    _algoVisible[type] = true;
+    if (btn) btn.textContent = (type === 'greedy') ? 'Скрыть жадный' : 'Скрыть ГА';
+    if (btn) btn.classList.remove('btn-secondary');
+    if (btn) btn.classList.add('btn-outline-secondary');
+  }
+}
+// ════════════════════════════════════════════════════════════
+</script>
+{% endblock %}

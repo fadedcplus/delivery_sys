@@ -1,0 +1,22 @@
+{
+  "model_name": "RandomForest",
+  "trained_at": "2026-05-29T06:45:59.322123+00:00",
+  "n_samples": 531,
+  "metrics": {
+    "LinearRegression": {
+      "rmse": 11.23,
+      "mae": 7.509,
+      "r2": 0.5066
+    },
+    "RandomForest": {
+      "rmse": 4.35,
+      "mae": 2.802,
+      "r2": 0.926
+    },
+    "XGBoost": {
+      "rmse": 4.606,
+      "mae": 2.897,
+      "r2": 0.917
+    }
+  }
+}

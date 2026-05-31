@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Вход | DeliverySystem</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    body { background: #0f172a; min-height: 100vh; display:flex; align-items:center; justify-content:center; padding: 0; }
+    .auth-card { background:#fff; border-radius:16px; padding:2.5rem; width:100%; max-width:400px; box-shadow:0 20px 60px rgba(0,0,0,.4); }
+    .auth-logo { width:52px;height:52px;background:var(--ds-primary);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;color:#fff;margin:0 auto 1.25rem; }
+    .role-badge { display:inline-flex;align-items:center;gap:.4rem;padding:.25em .75em;border-radius:20px;font-size:.78rem;font-weight:600; }
+    .role-badge.dispatcher { background:#eff6ff;color:#1d4ed8; }
+    .role-badge.courier    { background:#f0fdf4;color:#166534; }
+    .role-badge.client     { background:#fef9c3;color:#92400e; }
+    .demo-accounts { background:#f8fafc;border-radius:10px;padding:.75rem 1rem;font-size:.8rem; }
+    .demo-row { display:flex;align-items:center;gap:.5rem;padding:.2rem 0; }
+  </style>
+</head>
+<body>
+<div class="auth-card">
+  <div class="auth-logo"><i class="bi bi-truck"></i></div>
+  <h4 class="text-center fw-bold mb-1">DeliverySystem</h4>
+  <p class="text-center text-muted small mb-4">Войдите в систему</p>
+
+  <div id="error-msg" class="alert alert-danger d-none"></div>
+
+  <div class="mb-3">
+    <label class="form-label fw-semibold small">Логин</label>
+    <input type="text" id="username" class="form-control" placeholder="Введите логин" autocomplete="username">
+  </div>
+  <div class="mb-3">
+    <label class="form-label fw-semibold small">Пароль</label>
+    <div class="input-group">
+      <input type="password" id="password" class="form-control" placeholder="Введите пароль" autocomplete="current-password">
+      <button class="btn btn-outline-secondary" type="button" id="toggle-pwd"><i class="bi bi-eye"></i></button>
+    </div>
+  </div>
+
+  <button class="btn btn-primary w-100 py-2 mb-3 fw-semibold" id="btn-login">
+    <i class="bi bi-box-arrow-in-right me-2"></i>Войти
+  </button>
+
+  <div class="text-center small text-muted mb-3">
+    Нет аккаунта? <a href="/register" class="text-primary fw-semibold">Зарегистрироваться</a>
+  </div>
+
+  <!-- Демо-аккаунты -->
+  <!--
+  <div class="demo-accounts">
+    <div class="fw-semibold small mb-2 text-muted">Тестовые аккаунты:</div>
+    <div class="demo-row">
+      <span class="role-badge dispatcher"><i class="bi bi-grid-3x3-gap"></i>Диспетчер</span>
+      <code class="text-muted small">dispatcher1 / disp123</code>
+    </div>
+    <div class="demo-row">
+      <span class="role-badge courier"><i class="bi bi-bicycle"></i>Курьер</span>
+      <code class="text-muted small">courier1 / courier123</code>
+    </div>
+    <div class="demo-row">
+      <span class="role-badge client"><i class="bi bi-person"></i>Клиент</span>
+      <code class="text-muted small">client1 / client123</code>
+    </div>
+  </div>
+  -->
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  var params = new URLSearchParams(window.location.search);
+  var next   = params.get('next') || '/';
+
+  document.getElementById('toggle-pwd').addEventListener('click', function() {
+    var p = document.getElementById('password');
+    p.type = p.type === 'password' ? 'text' : 'password';
+    this.querySelector('i').className = p.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';
+  });
+
+  async function doLogin() {
+    var username = document.getElementById('username').value.trim();
+    var password = document.getElementById('password').value;
+    var err      = document.getElementById('error-msg');
+    err.classList.add('d-none');
+
+    if (!username || !password) { err.textContent='Заполните все поля'; err.classList.remove('d-none'); return; }
+
+    var btn = document.getElementById('btn-login');
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Вход...';
+
+    try {
+      var resp = await fetch('/api/auth/login', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ username: username, password: password }),
+      });
+      if (resp.ok) {
+        var user = await resp.json();
+        var dest = user.role === 'dispatcher' ? '/dispatcher' : user.role === 'courier' ? '/courier' : (next || '/');
+        window.location.href = dest;
+      } else {
+        var e = await resp.json();
+        err.textContent = e.detail || 'Ошибка авторизации';
+        err.classList.remove('d-none');
+        btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-2"></i>Войти';
+      }
+    } catch(ex) {
+      err.textContent = 'Ошибка соединения с сервером';
+      err.classList.remove('d-none');
+      btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-2"></i>Войти';
+    }
+  }
+
+  document.getElementById('btn-login').addEventListener('click', doLogin);
+  document.getElementById('password').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') doLogin();
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+version: "3.9"
+
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data               # БД сохраняется между перезапусками
+      - ./models_saved:/app/models_saved  # ML-модели
+    env_file:
+      - .env
+    restart: unless-stopped
